@@ -129,12 +129,18 @@ function chrome(route) {
     : `<a href="#/login" class="btn-gold !px-4 !py-1.5">دخول / تسجيل</a>`;
   $("#header").innerHTML = `
   <div class="sticky top-0 z-40 border-b border-line bg-white">
-    <div class="shell flex h-16 items-center justify-between gap-3">
-      <a href="#/">${LOGO()}<span class="block text-[11px] text-muted">كل سوريا بسوق واحد</span></a>
+    <div class="shell flex h-[72px] items-center justify-between gap-3">
+      <a href="#/listings" class="flex h-10 w-10 items-center justify-center text-2xl text-navy lg:hidden" aria-label="بحث">⌕</a>
+      <a href="#/" class="mx-auto lg:mx-0">${LOGO("text-2xl")}<span class="block text-center text-[11px] text-muted">كل سوريا بسوق واحد</span></a>
+      <button type="button" data-act="menu" aria-label="القائمة" aria-expanded="false" class="flex h-10 w-10 items-center justify-center text-3xl text-navy lg:hidden">☰</button>
       <form data-form="search" class="hidden max-w-md flex-1 gap-2 lg:flex"><input name="q" class="field" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث"><button class="btn-gold">بحث</button></form>
-      <div class="flex items-center gap-2">${account}</div>
+      <div class="hidden items-center gap-2 lg:flex">${account}</div>
     </div>
-    <div class="bg-navy"><nav class="shell flex gap-1 overflow-x-auto py-2">${links.map(([h, t]) =>
+    <div id="mobile-menu" class="hidden border-t border-line bg-white px-4 py-3 lg:hidden">
+      <div class="grid grid-cols-2 gap-2">${links.map(([h,t]) => `<a href="${h}" class="rounded-xl bg-surface px-4 py-3 text-center text-sm font-bold text-navy">${t}</a>`).join("")}</div>
+      <div class="mt-3">${account}</div>
+    </div>
+    <div class="hidden bg-navy lg:block"><nav class="shell flex gap-1 overflow-x-auto py-2">${links.map(([h, t]) =>
       `<a href="${h}" class="whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-bold ${route === h.slice(2) ? "bg-white/10 text-gold" : "text-white/85"}">${t}</a>`).join("")}</nav></div>
   </div>`;
   $("#footer").innerHTML = `
@@ -469,7 +475,8 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const { act, id } = b.dataset;
   try {
-    if (act === "logout") { await db.auth.signOut(); user = null; location.hash === "#/" ? render() : (location.hash = "#/"); }
+    if (act === "menu") { const menu = $("#mobile-menu"); const open = menu.classList.toggle("hidden") === false; b.setAttribute("aria-expanded", String(open)); }
+    else if (act === "logout") { await db.auth.signOut(); user = null; location.hash === "#/" ? render() : (location.hash = "#/"); }
     else if (act === "reload") render();
     else if (act === "img") $("#main-img").src = b.dataset.src;
     else if (act === "share") {
