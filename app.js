@@ -108,7 +108,7 @@ function refs() {
     list("Governorate", { sort: "sort_order" }),
     list("City", { sort: "sort_order", limit: 500 }),
     list("Currency", { sort: "sort_order" }),
-    list("ExchangeRate", { sort: "-updated_at" }),
+    list("ExchangeRate", { sort: "-created_at" }),
   ]).then(([c, g, ci, cu, r]) => {
     const on = (x) => x.is_active !== false;
     return {
