@@ -76,7 +76,7 @@ async function api(path, { method = "GET", body, form } = {}) {
 }
 function normalizeRow(kind,row) {
   if(!row) return row;
-  if(kind==="Listing") return {...row,created_by_id:row.user_id,created_at:row.created_at,currency:row.currency_code};
+  if(kind==="Listing") return {...row,created_by_id:row.user_id,created_date:row.created_at,currency:row.currency_code};
   if(kind==="Favorite") return {...row,created_by_id:row.user_id,created_date:row.created_at};
   return row;
 }
@@ -234,6 +234,8 @@ async function listings(params) {
 async function detail(id) {
   const [r, l] = await Promise.all([refs(), api("/entities/Listing/" + encodeURIComponent(id))]);
   const imgs = (l.images || []).map(safeImg).filter(Boolean);
+  const { data: seller } = await db.from("profiles").select("full_name").eq("id", l.user_id).maybeSingle();
+  l.seller_name = seller?.full_name || "بائع";
   let fav = null;
   if (user) fav = (await list("Favorite", { q: { listing_id: l.id, created_by_id: user.id }, limit: 1 }))[0] || null;
   const phone = String(l.contact_phone || "").replace(/[^\d+]/g, "");
