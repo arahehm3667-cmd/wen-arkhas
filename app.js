@@ -1,8 +1,5 @@
 "use strict";
-const APP_ID = "6b34683809d829ea6aabb6da";
-const API = "https://base44.app/api/apps/" + APP_ID;
 const HERO = "https://media.base44.com/images/public/" + APP_ID + "/375ac64367fe2c82afecd43b26930515_generated_image.png";
-const TOKEN_KEY = "wen_token";
 const MAX_MB = 5;
 const MONTHS = ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
 
@@ -14,10 +11,6 @@ const price = (l) => l.price_type === "on_request" || l.price == null || l.price
   ? "السعر عند التواصل" : num(l.price) + " " + (l.currency === "USD" ? "$" : "ل.س");
 const date = (v) => { const d = new Date(v); return !v || isNaN(d) ? "" : d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
 
-const store = {
-  get() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return this.mem; } },
-  set(t) { this.mem = t; try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch {} },
-};
 let user = null, refsPromise = null, seq = 0;
 
 function toast(msg) {
