@@ -62,14 +62,14 @@ async function api(path, { method = "GET", body, form } = {}) {
   let q = db.from(table).select("*");
   const params = new URLSearchParams(queryString), filters = params.get("q") ? JSON.parse(params.get("q")) : {};
   for (const [k,v] of Object.entries(filters)) {
-    const col = k === "created_by_id" ? "user_id" : k;
+    const col = k === "created_by_id" ? "user_id" : k === "created_date" ? "created_at" : k;
     if (v && typeof v === "object" && "$in" in v) q=q.in(col,v.$in);
     else if (v && typeof v === "object" && "$regex" in v) q=q.ilike(col,"%" + String(v.$regex).replace(/\\\\/g,"") + "%");
     else if (v && typeof v === "object") { if("$gte" in v) q=q.gte(col,v.$gte); if("$lte" in v) q=q.lte(col,v.$lte); }
     else q=q.eq(col,v);
   }
   const sort=params.get("sort");
-  if(sort) q=q.order(sort.replace(/^-/,""),{ascending:!sort.startsWith("-")});
+  if(sort) { const field=sort.replace(/^-/,""); const col=field==="created_date"?"created_at":field; q=q.order(col,{ascending:!sort.startsWith("-")}); }
   const limit=Number(params.get("limit") || 100); q=q.limit(Math.min(limit,500));
   const {data,error}=await q; if(error) throw error;
   return (data || []).map(x=>normalizeRow(m[1],x));
@@ -85,7 +85,6 @@ function mapPayload(kind,body) {
   if(kind==="Listing") {
     p.user_id=user.id; p.currency_code=p.currency || p.currency_code || "SYP";
     delete p.currency; delete p.category_slug; delete p.seller_name;
-    delete p.price_updated_at;
     if(p.price_type==="on_request") p.price=null;
     if(p.price_type!=="on_request" && p.price_syp==null && p.currency_code==="SYP") p.price_syp=p.price;
     delete p.status;
