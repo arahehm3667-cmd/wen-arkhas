@@ -1,0 +1,482 @@
+"use strict";
+const APP_ID = "6b34683809d829ea6aabb6da";
+const API = "https://base44.app/api/apps/" + APP_ID;
+const HERO = "https://media.base44.com/images/public/" + APP_ID + "/375ac64367fe2c82afecd43b26930515_generated_image.png";
+const TOKEN_KEY = "wen_token";
+const MAX_MB = 5;
+const MONTHS = ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeImg = (u) => (/^https:\/\//i.test(String(u || "")) ? String(u) : "");
+const num = (n) => Number(n).toLocaleString("en-US");
+const price = (l) => l.price_type === "on_request" || l.price == null || l.price === "" || !Number.isFinite(Number(l.price))
+  ? "السعر عند التواصل" : num(l.price) + " " + (l.currency === "USD" ? "$" : "ل.س");
+const date = (v) => { const d = new Date(v); return !v || isNaN(d) ? "" : d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
+
+const store = {
+  get() { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return this.mem; } },
+  set(t) { this.mem = t; try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch {} },
+};
+let user = null, refsPromise = null, seq = 0;
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+
+const SUPABASE_URL = "https://nbvuucnhbnzncrzvxbgu.supabase.co";
+const SUPABASE_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+async function currentUser() {
+  const { data: { user: u }, error } = await db.auth.getUser();
+  if (error || !u) return null;
+  const { data: p } = await db.from("profiles").select("id,full_name,phone,whatsapp,avatar_url").eq("id",u.id).maybeSingle();
+  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, phone:p?.phone || "", whatsapp:p?.whatsapp || "", avatar_url:p?.avatar_url || "" };
+}
+async function api(path, { method = "GET", body, form } = {}) {
+  const [route, queryString=""] = path.split("?");
+  if (route === "/entities/User/me") {
+    const u = await currentUser(); if (!u) throw new Error("يرجى تسجيل الدخول"); return u;
+  }
+  if (route.startsWith("/integration-endpoints/Core/UploadPublicFile")) {
+    const file = form?.get("file"); if (!file) throw new Error("لم يتم اختيار صورة");
+    const { data:{user:u} } = await db.auth.getUser(); if (!u) throw new Error("يرجى تسجيل الدخول");
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g,"") || "jpg";
+    const path = u.id + "/" + crypto.randomUUID() + "." + ext;
+    const { error } = await db.storage.from("listing-images").upload(path,file,{ upsert:false, contentType:file.type });
+    if (error) throw error;
+    const { data } = db.storage.from("listing-images").getPublicUrl(path);
+    return { file_url:data.publicUrl };
+  }
+  const m = route.match(/^\/entities\/(Listing|Favorite|Category|Governorate|City|Currency|ExchangeRate)(?:\/([^/]+))?$/);
+  if (!m) throw new Error("عملية غير مدعومة: " + route);
+  const table = ({Listing:"listings",Favorite:"favorites",Category:"categories",Governorate:"governorates",City:"cities",Currency:"currencies",ExchangeRate:"exchange_rates"})[m[1]];
+  const id = m[2] ? decodeURIComponent(m[2]) : null;
+  if (method === "GET" && id) {
+    const {data,error}=await db.from(table).select("*").eq("id",id).single(); if(error) throw error; return normalizeRow(m[1],data);
+  }
+  if (method === "DELETE" && id) { const {error}=await db.from(table).delete().eq("id",id); if(error) throw error; return {}; }
+  if (method === "POST" || method === "PUT") {
+    const payload = mapPayload(m[1],body || {});
+    let q = method === "POST" ? db.from(table).insert(payload) : db.from(table).update(payload).eq("id",id);
+    const {data,error}=await q.select("*").single(); if(error) throw error; return normalizeRow(m[1],data);
+  }
+  let q = db.from(table).select("*");
+  const params = new URLSearchParams(queryString), filters = params.get("q") ? JSON.parse(params.get("q")) : {};
+  for (const [k,v] of Object.entries(filters)) {
+    const col = k === "created_by_id" ? "user_id" : k;
+    if (v && typeof v === "object" && "$in" in v) q=q.in(col,v.$in);
+    else if (v && typeof v === "object" && "$regex" in v) q=q.ilike(col,"%" + String(v.$regex).replace(/\\\\/g,"") + "%");
+    else if (v && typeof v === "object") { if("$gte" in v) q=q.gte(col,v.$gte); if("$lte" in v) q=q.lte(col,v.$lte); }
+    else q=q.eq(col,v);
+  }
+  const sort=params.get("sort");
+  if(sort) q=q.order(sort.replace(/^-/,""),{ascending:!sort.startsWith("-")});
+  const limit=Number(params.get("limit") || 100); q=q.limit(Math.min(limit,500));
+  const {data,error}=await q; if(error) throw error;
+  return (data || []).map(x=>normalizeRow(m[1],x));
+}
+function normalizeRow(kind,row) {
+  if(!row) return row;
+  if(kind==="Listing") return {...row,created_by_id:row.user_id,created_at:row.created_at,currency:row.currency_code};
+  if(kind==="Favorite") return {...row,created_by_id:row.user_id,created_date:row.created_at};
+  return row;
+}
+function mapPayload(kind,body) {
+  const p={...body};
+  if(kind==="Listing") {
+    p.user_id=user.id; p.currency_code=p.currency || p.currency_code || "SYP";
+    delete p.currency; delete p.category_slug; delete p.seller_name;
+    delete p.price_updated_at;
+    if(p.price_type==="on_request") p.price=null;
+    if(p.price_type!=="on_request" && p.price_syp==null && p.currency_code==="SYP") p.price_syp=p.price;
+    delete p.status;
+  }
+  if(kind==="Favorite") { p.user_id=user.id; delete p.created_by_id; }
+  delete p.created_by_id; delete p.created_date;
+  return p;
+}
+
+const list = async (entity, { q, sort, limit = 100 } = {}) => {
+  const p = new URLSearchParams({ limit });
+  if (q) p.set("q", JSON.stringify(q));
+  if (sort) p.set("sort", sort);
+  const r = await api(`/entities/${entity}?${p}`);
+  return Array.isArray(r) ? r : (r && r.items) || [];
+};
+
+function refs() {
+  return refsPromise ||= Promise.all([
+    list("Category", { sort: "sort_order", limit: 400 }),
+    list("Governorate", { sort: "sort_order" }),
+    list("City", { sort: "sort_order", limit: 500 }),
+    list("Currency", { sort: "sort_order" }),
+    list("ExchangeRate", { sort: "-updated_at" }),
+  ]).then(([c, g, ci, cu, r]) => {
+    const on = (x) => x.is_active !== false;
+    return {
+      cats: c.filter((x) => on(x) && !x.parent_id), subs: c.filter((x) => on(x) && x.parent_id),
+      govs: g.filter(on), cities: ci.filter(on), curs: cu.filter(on),
+      rate: r.find((x) => x.currency_code === "USD"),
+    };
+  }).catch((e) => { refsPromise = null; throw e; });
+}
+
+/* ---------- layout ---------- */
+const LOGO = (s = "text-2xl") => `<span class="${s} font-extrabold leading-none"><span class="text-navy">وين</span> <span class="text-gold">أرخص؟</span></span>`;
+
+function chrome(route) {
+  const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"]];
+  const account = user
+    ? `<span class="text-sm font-bold">${esc(user.full_name || user.email)}</span> <button data-act="logout" class="btn-gold !px-4 !py-1.5">خروج</button>`
+    : `<a href="#/login" class="btn-gold !px-4 !py-1.5">دخول / تسجيل</a>`;
+  $("#header").innerHTML = `
+  <div class="sticky top-0 z-40 border-b border-line bg-white">
+    <div class="shell flex h-16 items-center justify-between gap-3">
+      <a href="#/">${LOGO()}<span class="block text-[11px] text-muted">كل سوريا بسوق واحد</span></a>
+      <form data-form="search" class="hidden max-w-md flex-1 gap-2 lg:flex"><input name="q" class="field" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث"><button class="btn-gold">بحث</button></form>
+      <div class="flex items-center gap-2">${account}</div>
+    </div>
+    <div class="bg-navy"><nav class="shell flex gap-1 overflow-x-auto py-2">${links.map(([h, t]) =>
+      `<a href="${h}" class="whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-bold ${route === h.slice(2) ? "bg-white/10 text-gold" : "text-white/85"}">${t}</a>`).join("")}</nav></div>
+  </div>`;
+  $("#footer").innerHTML = `
+  <div id="contact" class="mt-12 bg-navy-deep text-center text-white">
+    <div class="flex h-1.5"><span class="flex-1 bg-[#0E7A3B]"></span><span class="flex-1 bg-white"></span><span class="flex-1 bg-black"></span></div>
+    <div class="shell space-y-2 py-8"><p class="text-lg font-extrabold">وين <span class="text-gold">أرخص؟</span> | دائماً الخيار الأفضل</p>
+    <p class="text-sm text-white/70">كل سوريا بسوق واحد</p><p class="text-xs text-white/60">© ${new Date().getFullYear()} وين أرخص؟</p></div>
+  </div>`;
+  const tabs = [["#/", "الرئيسية", "🏠"], ["#/listings", "الإعلانات", "📣"], ["#/publish", "انشر", "➕"], ["#/favorites", "المفضلة", "❤️"], [user ? "#/my" : "#/login", "حسابي", "👤"]];
+  $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white lg:hidden">${tabs.map(([h, t, i]) =>
+    `<a href="${h}" class="flex flex-col items-center py-2 text-[11px] font-bold ${route === h.slice(2) ? "text-gold" : "text-navy/60"}"><span aria-hidden="true">${i}</span>${t}</a>`).join("")}</div>`;
+}
+
+function card(l, r) {
+  const name = (arr, id) => (arr.find((x) => x.id === id) || {}).name || "";
+  const img = safeImg((l.images || [])[0]);
+  return `<a href="#/listing/${encodeURIComponent(l.id)}" class="block overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-gold hover:shadow-lg">
+    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" loading="lazy" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
+    ${l.is_featured ? `<span class="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-extrabold">مميز</span>` : ""}</div>
+    <div class="space-y-1 p-3">
+      <p class="truncate text-[11px] text-muted">${esc(name(r.cats, l.category_id))}</p>
+      <h3 class="line-clamp-2 min-h-[2.5rem] text-sm font-bold">${esc(l.title)}</h3>
+      <p class="font-extrabold">${esc(price(l))}</p>
+      <p class="truncate text-[11px] text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))}</p>
+      <p class="border-t border-line pt-1 text-[11px] text-muted">آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
+    </div></a>`;
+}
+const grid = (items, r) => `<div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">${items.map((l) => card(l, r)).join("")}</div>`;
+const empty = (t, extra = "") => `<div class="rounded-2xl border border-dashed border-line bg-surface px-6 py-14 text-center"><p class="font-extrabold">${t}</p>${extra}</div>`;
+const title = (t) => `<h2 class="mb-4 text-center text-xl font-extrabold"><span class="text-gold">—</span> ${t} <span class="text-gold">—</span></h2>`;
+const options = (arr, value, label, first) => `<option value="">${first}</option>` + arr.map((x) => `<option value="${esc(x[value])}">${esc(x[label])}</option>`).join("");
+
+/* ---------- pages ---------- */
+async function home() {
+  const [r, items] = await Promise.all([refs(), list("Listing", { q: { status: "active" }, sort: "-created_date", limit: 100 })]);
+  const featured = items.filter((l) => l.is_featured).slice(0, 8);
+  return { html: `
+  <section class="relative bg-navy">
+    <img src="${HERO}" alt="قلعة حلب" class="absolute inset-0 h-full w-full object-cover">
+    <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
+    <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
+      <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
+      <p class="mt-2 text-lg text-white">ابحث، قارن، ووفر مالك</p>
+      <form data-form="search" class="mt-6 grid w-full max-w-3xl gap-2 sm:grid-cols-2">
+        <input name="q" class="field !rounded-full sm:col-span-2" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث">
+        <select name="gov" class="field !rounded-full" aria-label="المحافظة">${options(r.govs, "slug", "name", "جميع المحافظات")}</select>
+        <select name="category" class="field !rounded-full" aria-label="القسم">${options(r.cats, "slug", "name", "جميع الأقسام")}</select>
+        <button class="btn-gold sm:col-span-2">بحث</button>
+      </form>
+    </div>
+  </section>
+  <section class="shell py-8">${title("أقسام الموقع")}
+    <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.map((c) => `
+      <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-3 hover:border-gold">
+        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="" class="h-16 w-16 rounded-xl bg-white object-contain p-1">` : `<span class="flex h-16 w-16 items-center justify-center rounded-xl bg-navy text-2xl font-extrabold text-white">${esc(String(c.name).charAt(0))}</span>`}
+        <span class="text-center text-xs font-bold">${esc(c.name)}</span></a>`).join("")}</div></section>
+  ${featured.length ? `<section class="shell py-4">${title("إعلانات مميزة")}${grid(featured, r)}</section>` : ""}
+  <section class="shell py-4">${title("أحدث الإعلانات")}${items.length ? grid(items.slice(0, 12), r) : empty("لا توجد إعلانات بعد", `<a href="#/publish" class="btn-gold mt-4">كن أول من ينشر</a>`)}</section>` };
+}
+
+async function listings(params) {
+  const r = await refs();
+  const f = Object.fromEntries(params);
+  const q = { status: "active" };
+  const bySlug = (arr, s) => (arr.find((x) => x.slug === s) || { id: "none" }).id;
+  if (f.category) q.category_id = bySlug(r.cats, f.category);
+  if (f.gov) q.governorate_id = bySlug(r.govs, f.gov);
+  if (f.city) q.city_id = bySlug(r.cities, f.city);
+  if (f.q) q.title = { $regex: f.q.slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") };
+  const factor = f.cur === "USD" ? r.rate?.rate_to_syp : 1;
+  const noRate = (f.min || f.max) && !factor;
+  if ((f.min || f.max) && factor) {
+    q.price_syp = {};
+    if (f.min) q.price_syp.$gte = Number(f.min) * factor;
+    if (f.max) q.price_syp.$lte = Number(f.max) * factor;
+  }
+  const sort = f.sort === "price_asc" ? "price_syp" : f.sort === "price_desc" ? "-price_syp" : "-created_date";
+  const items = noRate ? [] : await list("Listing", { q, sort, limit: 48 });
+  const govId = f.gov && bySlug(r.govs, f.gov);
+  return {
+    html: `<div class="shell py-6"><div class="grid gap-6 lg:grid-cols-[260px_1fr]">
+    <form data-form="filter" class="card h-fit space-y-3">
+      <input name="q" class="field" placeholder="ابحث..." aria-label="بحث">
+      <select name="category" class="field" aria-label="القسم">${options(r.cats, "slug", "name", "جميع الأقسام")}</select>
+      <select name="gov" class="field" aria-label="المحافظة">${options(r.govs, "slug", "name", "جميع المحافظات")}</select>
+      <select name="city" class="field" aria-label="المدينة">${options(r.cities.filter((c) => c.governorate_id === govId), "slug", "name", "جميع المدن")}</select>
+      <div class="grid grid-cols-2 gap-2"><input name="min" type="number" min="0" class="field" placeholder="السعر من"><input name="max" type="number" min="0" class="field" placeholder="السعر إلى"></div>
+      <select name="cur" class="field" aria-label="العملة"><option value="">ليرة سورية</option><option value="USD">دولار</option></select>
+      <select name="sort" class="field" aria-label="الترتيب"><option value="">الأحدث أولاً</option><option value="price_asc">السعر: من الأقل</option><option value="price_desc">السعر: من الأعلى</option></select>
+      <button class="btn-navy w-full">تطبيق</button><a href="#/listings" class="btn-line w-full">مسح الفلاتر</a>
+    </form>
+    <div>${noRate ? empty("لم يُحدَّد سعر الصرف بعد") : items.length ? `<p class="mb-3 text-sm text-muted">${items.length} إعلان</p>${grid(items, r)}` : empty("لا توجد إعلانات مطابقة")}</div></div></div>`,
+    after() { const form = $('[data-form="filter"]'); for (const [k, v] of params) if (form.elements[k]) form.elements[k].value = v; },
+  };
+}
+
+async function detail(id) {
+  const [r, l] = await Promise.all([refs(), api("/entities/Listing/" + encodeURIComponent(id))]);
+  const imgs = (l.images || []).map(safeImg).filter(Boolean);
+  let fav = null;
+  if (user) fav = (await list("Favorite", { q: { listing_id: l.id, created_by_id: user.id }, limit: 1 }))[0] || null;
+  const phone = String(l.contact_phone || "").replace(/[^\d+]/g, "");
+  let wa = String(l.whatsapp || l.contact_phone || "").replace(/\D/g, "");
+  if (wa.startsWith("00")) wa = wa.slice(2); else if (wa.startsWith("0")) wa = "963" + wa.slice(1);
+  const url = location.href;
+  const msg = encodeURIComponent(`مرحباً، أنا مهتم بإعلانك على وين أرخص؟: ${l.title}\n${url}`);
+  const name = (arr, x) => (arr.find((y) => y.id === x) || {}).name || "";
+  return {
+    html: `<div class="shell py-6"><a href="#/listings" class="text-xs font-bold text-muted">→ العودة إلى الإعلانات</a>
+    <div class="mt-3 grid gap-6 lg:grid-cols-[1fr_360px]"><div>
+      <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface">${imgs[0] ? `<img id="main-img" src="${esc(imgs[0])}" alt="${esc(l.title)}" class="h-full w-full object-contain">` : `<div class="flex h-full items-center justify-center text-muted">لا توجد صورة</div>`}</div>
+      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
+      <p class="mt-5 text-xs font-bold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · "))}</p>
+      <h1 class="text-2xl font-extrabold">${esc(l.title)}</h1><p class="mt-1 text-2xl font-extrabold">${esc(price(l))}</p>
+      <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
+      ${l.description ? `<div class="card mt-4"><p class="mb-2 font-extrabold">تفاصيل الإعلان</p><p class="whitespace-pre-line text-sm">${esc(l.description)}</p></div>` : ""}
+    </div>
+    <aside class="card h-fit space-y-2"><p class="text-xs text-muted">البائع</p><p class="font-extrabold">${esc(l.seller_name || "بائع")}</p>
+      ${l.show_phone !== false && phone ? `<a href="tel:${esc(phone)}" class="btn-navy w-full">اتصال <span dir="ltr">${esc(l.contact_phone)}</span></a>` : ""}
+      ${wa ? `<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener noreferrer" class="btn w-full bg-[#128C4B] text-white">تواصل عبر واتساب</a>` : ""}
+      <button data-act="fav" data-id="${esc(l.id)}" data-fav="${esc(fav?.id || "")}" class="btn-line w-full">${fav ? "❤️ في المفضلة (إزالة)" : "🤍 إضافة إلى المفضلة"}</button>
+      <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
+    </aside></div></div>`,
+  };
+}
+
+async function favorites() {
+  const [r, favs] = await Promise.all([refs(), list("Favorite", { q: { created_by_id: user.id }, sort: "-created_date" })]);
+  const items = favs.length ? await list("Listing", { q: { id: { $in: favs.map((f) => f.listing_id) } } }) : [];
+  return { html: `<div class="shell py-6"><h1 class="mb-4 text-2xl font-extrabold">المفضلة</h1>${items.length ? grid(items, r) : empty("لا توجد إعلانات في المفضلة")}</div>` };
+}
+
+async function mine() {
+  const items = await list("Listing", { q: { created_by_id: user.id }, sort: "-created_date" });
+  const status = { active: "منشور", pending: "قيد المراجعة", rejected: "مرفوض", sold: "مباع", archived: "مؤرشف" };
+  return { html: `<div class="shell py-6"><div class="mb-4 flex items-center justify-between gap-3"><h1 class="text-2xl font-extrabold">إعلاناتي</h1><a href="#/publish" class="btn-gold">نشر إعلان جديد</a></div>
+  ${items.length ? items.map((l) => `<div class="card mb-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0"><span class="text-xs font-bold text-gold-dark">${esc(status[l.status] || l.status)}</span><p class="truncate font-bold">${esc(l.title)}</p><p class="text-sm">${esc(price(l))}</p></div>
+    <div class="flex gap-2"><a href="#/listing/${encodeURIComponent(l.id)}" class="btn-line">عرض</a><a href="#/edit/${encodeURIComponent(l.id)}" class="btn-line">تعديل</a><button data-act="delete" data-id="${esc(l.id)}" class="btn-line !text-red-700">حذف</button></div></div>`).join("") : empty("لا توجد إعلانات بعد")}</div>` };
+}
+
+async function publish(id) {
+  const r = await refs();
+  const l = id ? await api("/entities/Listing/" + encodeURIComponent(id)) : null;
+  if (l && l.created_by_id !== user.id) throw new Error("هذا الإعلان ليس لك");
+  let images = (l?.images || []).slice();
+  return {
+    html: `<div class="shell max-w-2xl py-6"><h1 class="mb-4 text-2xl font-extrabold">${l ? "تعديل الإعلان" : "نشر إعلان"}</h1>
+    <form data-form="listing" class="card space-y-4" novalidate>
+      <label class="block"><span class="lbl">عنوان الإعلان *</span><input name="title" maxlength="120" class="field"></label>
+      <label class="block"><span class="lbl">الوصف</span><textarea name="description" rows="4" maxlength="2000" class="field"></textarea></label>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label><span class="lbl">القسم *</span><select name="category_id" class="field">${options(r.cats, "id", "name", "اختر القسم")}</select></label>
+        <label><span class="lbl">التصنيف الفرعي</span><select name="subcategory_id" class="field"></select></label>
+        <label><span class="lbl">المحافظة *</span><select name="governorate_id" class="field">${options(r.govs, "id", "name", "اختر المحافظة")}</select></label>
+        <label><span class="lbl">المدينة</span><select name="city_id" class="field"></select></label>
+        <label><span class="lbl">نوع السعر</span><select name="price_type" class="field"><option value="fixed">سعر محدد</option><option value="negotiable">قابل للتفاوض</option><option value="on_request">السعر عند التواصل</option></select></label>
+        <div class="grid grid-cols-2 gap-2"><label><span class="lbl">السعر</span><input name="price" type="number" min="0" class="field"></label>
+          <label><span class="lbl">العملة</span><select name="currency" class="field"><option value="SYP">ل.س</option><option value="USD">$</option></select></label></div>
+        <label><span class="lbl">رقم التواصل *</span><input name="contact_phone" type="tel" dir="ltr" maxlength="20" class="field"></label>
+        <label><span class="lbl">واتساب (اختياري)</span><input name="whatsapp" type="tel" dir="ltr" maxlength="20" class="field"></label>
+      </div>
+      <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" name="show_phone" checked> إظهار رقم الهاتف</label>
+      <div><span class="lbl">صور الإعلان (JPG / PNG / WEBP، حتى ${MAX_MB} ميغابايت، 8 صور)</span><div id="thumbs" class="mb-2 flex flex-wrap gap-2"></div><input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple class="text-sm"></div>
+      <button class="btn-gold">${l ? "حفظ التعديلات" : "نشر الإعلان"}</button>
+    </form></div>`,
+    after() {
+      const form = $('[data-form="listing"]'), el = form.elements;
+      const deps = () => {
+        const s = el.subcategory_id.value, c = el.city_id.value;
+        el.subcategory_id.innerHTML = options(r.subs.filter((x) => x.parent_id === el.category_id.value), "id", "name", "—");
+        el.city_id.innerHTML = options(r.cities.filter((x) => x.governorate_id === el.governorate_id.value), "id", "name", "اختر المدينة");
+        el.subcategory_id.value = s; el.city_id.value = c;
+      };
+      if (l) {
+        for (const k of ["title", "description", "category_id", "governorate_id", "price_type", "price", "currency", "contact_phone", "whatsapp"]) if (l[k] != null) el[k].value = l[k];
+        el.show_phone.checked = l.show_phone !== false;
+      }
+      deps();
+      if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.city_id.value = l.city_id || ""; }
+      el.category_id.onchange = el.governorate_id.onchange = deps;
+      const thumbs = () => { $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line"><img src="${esc(safeImg(u))}" alt="" class="h-full w-full object-cover"><span class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join(""); };
+      thumbs();
+      $("#thumbs").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { images.splice(Number(b.dataset.i), 1); thumbs(); } };
+      let uploading = false;
+      $("#files").onchange = async (e) => {
+        const files = [...e.target.files]; e.target.value = ""; uploading = true;
+        for (const file of files) {
+          if (images.length >= 8) { toast("الحد الأقصى 8 صور"); break; }
+          if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > MAX_MB * 1048576) { toast("صورة غير مدعومة أو كبيرة: " + file.name); continue; }
+          try {
+            toast("جارٍ رفع الصورة...");
+            const fd = new FormData(); fd.append("file", file);
+            const out = await api("/integration-endpoints/Core/UploadPublicFile", { method: "POST", form: fd });
+            if (out?.file_url) { images.push(out.file_url); thumbs(); toast("تم رفع الصورة"); }
+          } catch (err) { toast(err.message); }
+        }
+        uploading = false;
+      };
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (uploading) return toast("انتظر انتهاء رفع الصور");
+        const v = Object.fromEntries(new FormData(form));
+        const onReq = v.price_type === "on_request";
+        if (!v.title.trim() || !v.category_id || !v.governorate_id) return toast("أكمل العنوان والقسم والمحافظة");
+        if (!onReq && (v.price === "" || Number(v.price) < 0)) return toast("أدخل سعراً صحيحاً");
+        if (!/^\+?[\d\s-]{7,20}$/.test(v.contact_phone.trim())) return toast("رقم التواصل غير صحيح");
+        const p = onReq ? null : Number(v.price);
+        const payload = {
+          ...v, title: v.title.trim(), description: v.description.trim(), contact_phone: v.contact_phone.trim(),
+          whatsapp: v.whatsapp.trim() || v.contact_phone.trim(), show_phone: el.show_phone.checked, price: p,
+          price_syp: p === null ? null : v.currency === "SYP" ? p : r.rate ? p * r.rate.rate_to_syp : null,
+          category_slug: (r.cats.find((c) => c.id === v.category_id) || {}).slug || "", images,
+          seller_name: l?.seller_name || user.full_name || "",
+        };
+        if (!l || p !== l.price || v.currency !== l.currency) payload.price_updated_at = new Date().toISOString();
+        if (!l) payload.status = "active";
+        const btn = e.submitter; btn.disabled = true;
+        try {
+          await api("/entities/Listing" + (l ? "/" + encodeURIComponent(l.id) : ""), { method: l ? "PUT" : "POST", body: payload });
+          toast("تم الحفظ"); location.hash = "#/my";
+        } catch (err) { toast(err.message); btn.disabled = false; }
+      };
+    },
+  };
+}
+
+function auth() {
+  return {
+    html: `<div class="shell max-w-md py-8"><form data-form="auth" class="card space-y-4">
+      <h1 class="text-xl font-extrabold">تسجيل الدخول</h1>
+      <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required autocomplete="email" dir="ltr" class="field"></label>
+      <label class="block"><span class="lbl">كلمة المرور</span><input name="password" type="password" required minlength="8" autocomplete="current-password" dir="ltr" class="field"></label>
+      <button class="btn-gold w-full">دخول</button>
+      <button type="button" data-mode="register" class="btn-line w-full">إنشاء حساب جديد</button>
+      <button type="button" data-mode="reset" class="w-full text-xs font-bold text-muted underline">نسيت كلمة المرور؟</button>
+    </form></div>`,
+    after() {
+      const form=$('[data-form="auth"]');
+      const fields=()=>`<h1 class="text-xl font-extrabold">إنشاء حساب</h1>
+        <label class="block"><span class="lbl">الاسم الكامل</span><input name="full_name" required maxlength="100" class="field"></label>
+        <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required dir="ltr" class="field"></label>
+        <label class="block"><span class="lbl">كلمة المرور (8 أحرف على الأقل)</span><input name="password" type="password" required minlength="8" dir="ltr" class="field"></label>
+        <button class="btn-gold w-full">إنشاء الحساب</button><button type="button" data-mode="login" class="btn-line w-full">لدي حساب</button>`;
+      form.onclick=async e=>{
+        const mode=e.target.closest("[data-mode]")?.dataset.mode; if(!mode)return;
+        if(mode==="reset"){
+          const email=form.elements.email?.value.trim(); if(!email)return toast("اكتب بريدك الإلكتروني أولاً");
+          const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+          if(error)return toast(error.message); return toast("إذا كان البريد مسجلاً فستصلك رسالة استعادة كلمة المرور");
+        }
+        if(mode==="register"){form.innerHTML=fields();form.dataset.mode="register";}
+        else {location.reload();}
+      };
+      form.onsubmit=async e=>{
+        e.preventDefault(); const v=Object.fromEntries(new FormData(form));
+        const btn=e.submitter;btn.disabled=true;
+        try{
+          if(form.dataset.mode==="register"){
+            const {data,error}=await db.auth.signUp({email:v.email.trim(),password:v.password,options:{data:{full_name:v.full_name.trim()}}});
+            if(error)throw error;
+            if(data.session){user=await currentUser();location.hash="#/";}
+            else toast("تم إنشاء الحساب. افحص بريدك لتأكيد التسجيل ثم سجّل الدخول.");
+          }else{
+            const {error}=await db.auth.signInWithPassword({email:v.email.trim(),password:v.password});if(error)throw error;
+            user=await currentUser();location.hash="#/";
+          }
+        }catch(err){toast(err.message||"تعذّر تسجيل الدخول");}finally{btn.disabled=false;}
+      };
+    }
+  };
+}
+
+/* ---------- router & actions ---------- */
+async function render() {
+  const mySeq = ++seq;
+  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
+  const [page, id] = path.split("/");
+  const params = new URLSearchParams(qs);
+  chrome(path);
+  const app = $("#app");
+  app.innerHTML = `<p class="p-10 text-center">جارٍ التحميل...</p>`;
+  try {
+    const protectedPage = ["publish", "edit", "my", "favorites"].includes(page);
+    const view = protectedPage && !user ? auth()
+      : page === "listings" ? await listings(params)
+      : page === "listing" ? await detail(id)
+      : page === "publish" ? await publish()
+      : page === "edit" ? await publish(id)
+      : page === "my" ? await mine()
+      : page === "favorites" ? await favorites()
+      : page === "login" ? auth()
+      : await home();
+    if (mySeq !== seq) return;
+    app.innerHTML = view.html; view.after?.(); window.scrollTo(0, 0);
+  } catch (err) {
+    if (mySeq === seq) app.innerHTML = `<div class="shell py-10">${empty(esc(err.message), `<button data-act="reload" class="btn-navy mt-4">إعادة المحاولة</button>`)}</div>`;
+  }
+}
+
+document.addEventListener("submit", (e) => {
+  const kind = e.target.dataset.form;
+  if (kind !== "search" && kind !== "filter") return;
+  e.preventDefault();
+  const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
+  const next = "#/listings" + (p.size ? "?" + p : "");
+  location.hash === next ? render() : (location.hash = next);
+});
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const { act, id } = b.dataset;
+  try {
+    if (act === "logout") { await db.auth.signOut(); user = null; location.hash === "#/" ? render() : (location.hash = "#/"); }
+    else if (act === "reload") render();
+    else if (act === "img") $("#main-img").src = b.dataset.src;
+    else if (act === "share") {
+      if (navigator.share) await navigator.share({ title: document.title, url: location.href }).catch(() => {});
+      else { await navigator.clipboard.writeText(location.href); toast("تم نسخ الرابط"); }
+    } else if (act === "fav") {
+      if (!user) return void (location.hash = "#/login");
+      b.disabled = true;
+      if (b.dataset.fav) await api("/entities/Favorite/" + encodeURIComponent(b.dataset.fav), { method: "DELETE" });
+      else await api("/entities/Favorite", { method: "POST", body: { listing_id: id } });
+      render();
+    } else if (act === "delete" && confirm("حذف الإعلان نهائياً؟ لا يمكن التراجع.")) {
+      await api("/entities/Listing/" + encodeURIComponent(id), { method: "DELETE" });
+      toast("تم الحذف"); render();
+    }
+  } catch (err) { b.disabled = false; toast(err.message); }
+});
+
+addEventListener("hashchange", render);
+(async () => {
+  user = await currentUser().catch(() => null);
+  render();
+})();
