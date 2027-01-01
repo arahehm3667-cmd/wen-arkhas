@@ -131,7 +131,7 @@ function chrome(route) {
   <div class="sticky top-0 z-40 border-b border-line bg-white">
     <div class="shell flex h-[72px] items-center justify-between gap-3">
       <a href="#/listings" class="flex h-10 w-10 items-center justify-center text-2xl text-navy lg:hidden" aria-label="بحث">⌕</a>
-      <a href="#/" class="mx-auto lg:mx-0">${LOGO("text-2xl")}<span class="block text-center text-[11px] text-muted">كل سوريا بسوق واحد</span></a>
+      <a href="#/" class="mx-auto flex items-center gap-2 lg:mx-0"><span class="text-3xl leading-none" aria-hidden="true">🛒</span>${LOGO("text-2xl")}</a>
       <button type="button" data-act="menu" aria-label="القائمة" aria-expanded="false" class="flex h-10 w-10 items-center justify-center text-3xl text-navy lg:hidden">☰</button>
       <form data-form="search" class="hidden max-w-md flex-1 gap-2 lg:flex"><input name="q" class="field" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث"><button class="btn-gold">بحث</button></form>
       <div class="hidden items-center gap-2 lg:flex">${account}</div>
@@ -183,13 +183,8 @@ async function home() {
     <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
     <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
       <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
-      <p class="mt-2 text-lg text-white">ابحث، قارن، ووفر مالك</p>
-      <form data-form="search" class="mt-6 grid w-full max-w-3xl gap-2 sm:grid-cols-2">
-        <input name="q" class="field !rounded-full sm:col-span-2" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث">
-        <select name="gov" class="field !rounded-full" aria-label="المحافظة">${options(r.govs, "slug", "name", "جميع المحافظات")}</select>
-        <select name="category" class="field !rounded-full" aria-label="القسم">${options(r.cats, "slug", "name", "جميع الأقسام")}</select>
-        <button class="btn-gold sm:col-span-2">بحث</button>
-      </form>
+      <p class="mt-2 text-lg text-white">كل سوريا بسوق واحد</p>
+      <a href="#/listings" class="btn-gold mt-6 min-w-56 !px-8 !py-4 text-base">ابدأ البحث الآن <span aria-hidden="true">⌕</span></a>
     </div>
   </section>
   <section class="shell py-8">${title("أقسام الموقع")}
