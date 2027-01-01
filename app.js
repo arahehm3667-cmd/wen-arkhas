@@ -27,8 +27,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 async function currentUser() {
   const { data: { user: u }, error } = await db.auth.getUser();
   if (error || !u) return null;
-  const { data: p } = await db.from("profiles").select("id,full_name,phone,whatsapp,avatar_url").eq("id",u.id).maybeSingle();
-  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, phone:p?.phone || "", whatsapp:p?.whatsapp || "", avatar_url:p?.avatar_url || "" };
+  const { data: p } = await db.from("profiles").select("id,full_name,avatar_url").eq("id",u.id).maybeSingle();
+  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, avatar_url:p?.avatar_url || "" };
 }
 async function api(path, { method = "GET", body, form } = {}) {
   const [route, queryString=""] = path.split("?");
