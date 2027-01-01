@@ -12,7 +12,7 @@ const price = (l) => l.price_type === "on_request" || l.price == null || l.price
   ? "السعر عند التواصل" : num(l.price) + " " + (l.currency === "USD" ? "$" : "ل.س");
 const date = (v) => { const d = new Date(v); return !v || isNaN(d) ? "" : d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
 
-let user = null, refsPromise = null, seq = 0;
+let user = null, refsPromise = null, seq = 0, recoveryMode = false;
 
 function toast(msg) {
   const t = $("#toast");
@@ -363,6 +363,24 @@ async function publish(id) {
 }
 
 function auth() {
+  if (recoveryMode) return {
+    html: '<div class="shell max-w-md py-8"><form data-form="recovery" class="card space-y-4"><h1 class="text-xl font-extrabold">تعيين كلمة مرور جديدة</h1><p class="text-sm text-muted">أدخل كلمة مرور جديدة لحسابك.</p><label class="block"><span class="lbl">كلمة المرور الجديدة</span><input name="password" type="password" required minlength="8" autocomplete="new-password" dir="ltr" class="field"></label><label class="block"><span class="lbl">تأكيد كلمة المرور</span><input name="confirm_password" type="password" required minlength="8" autocomplete="new-password" dir="ltr" class="field"></label><button class="btn-gold w-full">حفظ كلمة المرور</button></form></div>',
+    after() {
+      const form = $('[data-form="recovery"]');
+      form.onsubmit = async (e) => {
+        e.preventDefault(); const v = Object.fromEntries(new FormData(form));
+        if (v.password.length < 8) return toast("كلمة المرور يجب ألا تقل عن 8 أحرف");
+        if (v.password !== v.confirm_password) return toast("كلمتا المرور غير متطابقتين");
+        const btn = e.submitter; btn.disabled = true;
+        try {
+          const { error } = await db.auth.updateUser({ password: v.password });
+          if (error) throw error;
+          recoveryMode = false; await db.auth.signOut(); user = null;
+          toast("تم تغيير كلمة المرور. سجّل الدخول من جديد."); location.hash = "#/login";
+        } catch (err) { toast(err.message || "تعذّر تغيير كلمة المرور"); btn.disabled = false; }
+      };
+    }
+  };
   return {
     html: `<div class="shell max-w-md py-8"><form data-form="auth" class="card space-y-4">
       <h1 class="text-xl font-extrabold">تسجيل الدخول</h1>
@@ -466,6 +484,14 @@ document.addEventListener("click", async (e) => {
       toast("تم الحذف"); render();
     }
   } catch (err) { b.disabled = false; toast(err.message); }
+});
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    recoveryMode = true;
+    user = session?.user ? { id: session.user.id, email: session.user.email } : null;
+    render();
+  }
 });
 
 addEventListener("hashchange", render);
