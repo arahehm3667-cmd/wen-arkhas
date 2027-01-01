@@ -284,12 +284,12 @@ async function publish(id) {
   return {
     html: `<div class="shell max-w-2xl py-6"><h1 class="mb-4 text-2xl font-extrabold">${l ? "تعديل الإعلان" : "نشر إعلان"}</h1>
     <form data-form="listing" class="card space-y-4" novalidate>
-      <label class="block"><span class="lbl">عنوان الإعلان *</span><input name="title" maxlength="120" class="field"></label>
+      <label class="block"><span class="lbl">عنوان الإعلان *</span><input name="title" minlength="3" maxlength="120" required class="field"></label>
       <label class="block"><span class="lbl">الوصف</span><textarea name="description" rows="4" maxlength="2000" class="field"></textarea></label>
       <div class="grid gap-3 sm:grid-cols-2">
-        <label><span class="lbl">القسم *</span><select name="category_id" class="field">${options(r.cats, "id", "name", "اختر القسم")}</select></label>
+        <label><span class="lbl">القسم *</span><select name="category_id" required class="field">${options(r.cats, "id", "name", "اختر القسم")}</select></label>
         <label><span class="lbl">التصنيف الفرعي</span><select name="subcategory_id" class="field"></select></label>
-        <label><span class="lbl">المحافظة *</span><select name="governorate_id" class="field">${options(r.govs, "id", "name", "اختر المحافظة")}</select></label>
+        <label><span class="lbl">المحافظة *</span><select name="governorate_id" required class="field">${options(r.govs, "id", "name", "اختر المحافظة")}</select></label>
         <label><span class="lbl">المدينة</span><select name="city_id" class="field"></select></label>
         <label><span class="lbl">نوع السعر</span><select name="price_type" class="field"><option value="fixed">سعر محدد</option><option value="negotiable">قابل للتفاوض</option><option value="on_request">السعر عند التواصل</option></select></label>
         <div class="grid grid-cols-2 gap-2"><label><span class="lbl">السعر</span><input name="price" type="number" min="0" class="field"></label>
@@ -339,7 +339,7 @@ async function publish(id) {
         if (uploading) return toast("انتظر انتهاء رفع الصور");
         const v = Object.fromEntries(new FormData(form));
         const onReq = v.price_type === "on_request";
-        if (!v.title.trim() || !v.category_id || !v.governorate_id) return toast("أكمل العنوان والقسم والمحافظة");
+        if (v.title.trim().length < 3 || !v.category_id || !v.governorate_id) return toast("العنوان يجب أن يكون 3 أحرف على الأقل، مع اختيار القسم والمحافظة");
         if (!onReq && (v.price === "" || Number(v.price) < 0)) return toast("أدخل سعراً صحيحاً");
         if (!/^\+?[\d\s-]{7,20}$/.test(v.contact_phone.trim())) return toast("رقم التواصل غير صحيح");
         const p = onReq ? null : Number(v.price);
