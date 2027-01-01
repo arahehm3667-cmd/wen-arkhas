@@ -1,4 +1,5 @@
 "use strict";
+const APP_ID = "6b34683809d829ea6aabb6da"; // retained only for the existing hero image asset
 const HERO = "https://media.base44.com/images/public/" + APP_ID + "/375ac64367fe2c82afecd43b26930515_generated_image.png";
 const MAX_MB = 5;
 const MONTHS = ["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
