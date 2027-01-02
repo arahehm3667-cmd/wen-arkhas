@@ -90,7 +90,7 @@ class MainActivity : Activity() {
                 if (request.isForMainFrame) {
                     progressBar.visibility = View.GONE
                     view.loadData(
-                        "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:sans-serif;text-align:center;padding:32px;color:#102f59'><h2>تعذّر الاتصال</h2><p>تحقق من اتصال الإنترنت ثم أعد المحاولة.</p><button onclick='location.href="$homeUrl"' style='padding:12px 24px'>إعادة المحاولة</button></body></html>",
+                        "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:sans-serif;text-align:center;padding:32px;color:#102f59'><h2>تعذّر الاتصال</h2><p>تحقق من اتصال الإنترنت ثم أعد المحاولة.</p><button onclick='location.reload()' style='padding:12px 24px'>إعادة المحاولة</button></body></html>",
                         "text/html",
                         "UTF-8"
                     )
