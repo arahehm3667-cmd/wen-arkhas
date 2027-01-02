@@ -150,8 +150,8 @@ function chrome(route) {
     <p class="text-sm text-white/70">كل سوريا بسوق واحد</p><p class="text-xs text-white/60">© ${new Date().getFullYear()} وين أرخص؟</p></div>
   </div>`;
   const tabs = [[user ? "#/my" : "#/login", "حسابي", "♙"], ["#/favorites", "المفضلة", "♡"], ["#/listings", "الإعلانات", "⚑"], ["#/", "الرئيسية", "⌂"]];
-  $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 items-center rounded-t-[22px] border-t border-line bg-white px-2 pt-2 pb-2 shadow-[0_-8px_24px_rgba(15,35,70,0.08)] lg:hidden">${tabs.map(([h, t, i]) =>
-    `<a href="${h}" class="flex min-h-[62px] flex-col items-center justify-center gap-1 font-bold ${route === h.slice(2) ? "text-gold" : "text-navy/60"}"><span aria-hidden="true" class="text-[24px] leading-none">${i}</span><span class="text-xs">${t}</span></a>`).join("")}</div>`;
+  $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 items-center rounded-t-[18px] border-t border-line bg-white px-2 pt-1 pb-1 shadow-[0_-6px_18px_rgba(15,35,70,0.08)] lg:hidden">${tabs.map(([h, t, i]) =>
+    `<a href="${h}" class="flex min-h-[50px] flex-col items-center justify-center gap-0.5 font-bold ${route === h.slice(2) ? "text-gold" : "text-navy/60"}"><span aria-hidden="true" class="text-[20px] leading-none">${i}</span><span class="text-[11px]">${t}</span></a>`).join("")}</div>`;
 }
 
 function card(l, r) {
