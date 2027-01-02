@@ -149,9 +149,9 @@ function chrome(route) {
     <div class="shell space-y-2 py-8"><p class="text-lg font-extrabold">وين <span class="text-gold">أرخص؟</span> | دائماً الخيار الأفضل</p>
     <p class="text-sm text-white/70">كل سوريا بسوق واحد</p><p class="text-xs text-white/60">© ${new Date().getFullYear()} وين أرخص؟</p></div>
   </div>`;
-  const tabs = [["#/", "الرئيسية", "🏠"], ["#/listings", "الإعلانات", "📣"], ["#/publish", "انشر", "➕"], ["#/favorites", "المفضلة", "❤️"], [user ? "#/my" : "#/login", "حسابي", "👤"]];
-  $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white lg:hidden">${tabs.map(([h, t, i]) =>
-    `<a href="${h}" class="flex flex-col items-center py-2 text-[11px] font-bold ${route === h.slice(2) ? "text-gold" : "text-navy/60"}"><span aria-hidden="true">${i}</span>${t}</a>`).join("")}</div>`;
+  const tabs = [[user ? "#/my" : "#/login", "حسابي", "♙"], ["#/favorites", "المفضلة", "♡"], ["#/listings", "الإعلانات", "⚑"], ["#/", "الرئيسية", "⌂"]];
+  $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 items-center rounded-b-[30px] border-t border-line bg-white px-2 pt-3 pb-4 shadow-[0_-8px_24px_rgba(15,35,70,0.08)] lg:hidden">${tabs.map(([h, t, i]) =>
+    `<a href="${h}" class="flex min-h-[76px] flex-col items-center justify-center gap-1.5 font-bold ${route === h.slice(2) ? "text-gold" : "text-navy/60"}"><span aria-hidden="true" class="text-[30px] leading-none">${i}</span><span class="text-sm">${t}</span></a>`).join("")}</div>`;
 }
 
 function card(l, r) {
