@@ -276,15 +276,16 @@ async function listings(params) {
   if (f.district) q.district_id = bySlug(r.districts, f.district);
   if (f.subdistrict) q.subdistrict_id = bySlug(r.subdistricts, f.subdistrict);
   if (f.q) q.title = { $regex: f.q.slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") };
-  const factor = f.cur === "USD" ? r.rate?.rate_to_syp : 1;
-  const noRate = (f.min || f.max) && !factor;
-  if ((f.min || f.max) && factor) {
-    q.price_syp = {};
-    if (f.min) q.price_syp.$gte = Number(f.min) * factor;
-    if (f.max) q.price_syp.$lte = Number(f.max) * factor;
+  // Filter and sort within the selected currency, without requiring an exchange rate.
+  const selectedCurrency = f.cur === "USD" ? "USD" : "SYP";
+  q.currency_code = selectedCurrency;
+  if (f.min || f.max) {
+    q.price = {};
+    if (f.min) q.price.$gte = Number(f.min);
+    if (f.max) q.price.$lte = Number(f.max);
   }
-  const sort = f.sort === "price_asc" ? "price_syp" : f.sort === "price_desc" ? "-price_syp" : "-created_date";
-  const items = noRate ? [] : await list("Listing", { q, sort, limit: 48 });
+  const sort = f.sort === "price_asc" ? "price" : f.sort === "price_desc" ? "-price" : "-created_date";
+  const items = await list("Listing", { q, sort, limit: 48 });
   const govId = f.gov && bySlug(r.govs, f.gov);
   return {
     html: `<div class="shell py-6"><div class="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -299,7 +300,7 @@ async function listings(params) {
       <select name="sort" class="field" aria-label="الترتيب"><option value="">الأحدث أولاً</option><option value="price_asc">السعر: من الأقل</option><option value="price_desc">السعر: من الأعلى</option></select>
       <button class="btn-navy w-full">تطبيق</button><a href="#/listings" class="btn-line w-full">مسح الفلاتر</a>
     </form>
-    <div>${noRate ? empty("لم يُحدَّد سعر الصرف بعد") : items.length ? `<p class="mb-3 text-sm text-muted">${items.length} إعلان</p>${grid(items, r)}` : empty("لا توجد إعلانات مطابقة")}</div></div></div>`,
+    <div>${items.length ? `<p class="mb-3 text-sm text-muted">${items.length} إعلان</p>${grid(items, r)}` : empty("لا توجد إعلانات مطابقة")}</div></div></div>`,
     after() { const form = $('[data-form="filter"]'); for (const [k, v] of params) if (form.elements[k]) form.elements[k].value = v; const gov=form.elements.gov, district=form.elements.district, sub=form.elements.subdistrict; gov.onchange=()=>{district.innerHTML=options(r.districts.filter(d=>!gov.value||d.governorate_id===gov.value||d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق"); district.value=""; sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; district.onchange=()=>{sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; if(gov.value){district.innerHTML=options(r.districts.filter(d=>d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق");district.value=params.get("district")||"";} if(district.value){sub.innerHTML=options(r.subdistricts.filter(n=>n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");sub.value=params.get("subdistrict")||"";} },
   };
 }
