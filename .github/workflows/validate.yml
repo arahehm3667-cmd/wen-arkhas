@@ -20,7 +20,9 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check scripts/generate-seo.js
       - name: Check required Supabase client script
         run: |
           grep -q 'supabase-js@2.57.4' index.html

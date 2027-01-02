@@ -1,0 +1,45 @@
+name: Refresh SEO pages and sitemap
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "seo-generated/**"
+      - "sitemap.xml"
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-seo-pages
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate public SEO pages and sitemap
+        run: node scripts/generate-seo.js
+      - name: Commit generated pages when changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "SEO output is already up to date."
+          else
+            git commit -m "chore: refresh generated SEO pages"
+            git push origin main
+          fi
