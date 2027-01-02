@@ -333,21 +333,24 @@ async function detail(id) {
       ${wa ? `<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener noreferrer" class="btn w-full bg-[#128C4B] text-white">تواصل عبر واتساب</a>` : ""}
       <button data-act="fav" data-id="${esc(l.id)}" data-fav="${esc(fav?.id || "")}" class="btn-line w-full">${fav ? "❤️ في المفضلة (إزالة)" : "🤍 إضافة إلى المفضلة"}</button>
       <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
+      <button data-act="report" data-id="${esc(l.id)}" class="w-full py-2 text-sm font-bold text-red-700">الإبلاغ عن إعلان مخالف</button>
     </aside></div></div>`,
   };
 }
 
 async function adminDashboard() {
   if (!user?.is_admin) throw new Error("هذه الصفحة مخصصة للإدارة فقط");
-  const [all, profiles, categories, rates] = await Promise.all([
+  const [all, profiles, categories, rates, reports] = await Promise.all([
     list("Listing", { sort: "-created_date", limit: 200 }),
     db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false }).limit(200),
     db.from("categories").select("id,name,parent_id,is_active,sort_order").order("sort_order").order("name"),
-    db.from("exchange_rates").select("currency_code,rate_to_syp,source,created_at").order("created_at", { ascending: false }).limit(12)
+    db.from("exchange_rates").select("currency_code,rate_to_syp,source,created_at").order("created_at", { ascending: false }).limit(12),
+    db.from("listing_reports").select("id,listing_id,reason,details,status,created_at,listings(title)").eq("status","open").order("created_at",{ascending:false}).limit(100)
   ]);
   if (profiles.error) throw profiles.error;
   if (categories.error) throw categories.error;
   if (rates.error) throw rates.error;
+  if (reports.error) throw reports.error;
   const counts = { active:0, pending:0, rejected:0, sold:0, archived:0 };
   all.forEach(x => { if (x.status in counts) counts[x.status]++; });
   const status = { active:"منشور", pending:"قيد المراجعة", rejected:"مرفوض", sold:"مباع", archived:"مؤرشف" };
@@ -371,6 +374,8 @@ async function adminDashboard() {
       </form>
       <div class="mt-4 space-y-2">${rates.data.map(r=>`<div class="flex justify-between gap-3 border-b py-2 text-sm"><span>${esc(r.currency_code)} — ${num(r.rate_to_syp)} ل.س</span><span class="text-muted">${esc(r.source||"غير محدد")} · ${esc(date(r.created_at))}</span></div>`).join("")||empty("لا توجد أسعار صرف مسجلة")}</div>
     </section>
+    <section class="card mb-5"><h2 class="mb-3 text-lg font-extrabold">بلاغات المستخدمين <span class="text-sm text-red-700">(${reports.data.length} مفتوح)</span></h2>
+      ${reports.data.length?reports.data.map(r=>`<article class="mb-3 rounded-xl border border-line p-3"><p class="font-bold">${esc(r.listings?.title||"إعلان محذوف")}</p><p class="mt-1 text-sm text-red-700">${esc(r.reason)}</p>${r.details?`<p class="mt-1 text-sm text-muted">${esc(r.details)}</p>`:""}<div class="mt-3 flex gap-2"><button class="btn-gold" data-act="admin-report-status" data-id="${r.id}" data-status="reviewed">تمت المراجعة</button><button class="btn-line" data-act="admin-report-status" data-id="${r.id}" data-status="dismissed">إغلاق البلاغ</button></div></article>`).join(""):empty("لا توجد بلاغات مفتوحة")}</section>
     <h2 class="mb-3 text-lg font-extrabold">إدارة الإعلانات</h2>
     ${all.length ? all.map(x=>`<article class="card mb-3 flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><p class="text-xs font-bold text-gold-dark">${esc(status[x.status]||x.status||"غير محدد")}</p><p class="truncate font-bold">${esc(x.title)}</p><p class="text-xs text-muted">${esc(price(x))} · ${esc(date(x.created_at||x.created_date))}</p></div><div class="flex flex-wrap gap-2"><a class="btn-line" href="#/listing/${encodeURIComponent(x.id)}">عرض</a>${x.status!=="active"?`<button class="btn-gold" data-act="admin-approve" data-id="${esc(x.id)}">نشر</button>`:""}${x.status!=="rejected"?`<button class="btn-line !text-red-700" data-act="admin-reject" data-id="${esc(x.id)}">رفض</button>`:""}</div></article>`).join(""):empty("لا توجد إعلانات")}</div>` };
 }
@@ -695,6 +700,22 @@ document.addEventListener("click", async (e) => {
       if (b.dataset.fav) await api("/entities/Favorite/" + encodeURIComponent(b.dataset.fav), { method: "DELETE" });
       else await api("/entities/Favorite", { method: "POST", body: { listing_id: id } });
       render();
+    } else if (act === "report") {
+      if (!user) { location.hash = "#/login"; return; }
+      const reason = prompt("ما سبب الإبلاغ؟ (معلومات مضللة، إعلان مكرر، محتوى مخالف، احتيال، سبب آخر)");
+      if (reason === null) return;
+      if (reason.trim().length < 3) return toast("يرجى كتابة سبب واضح للإبلاغ");
+      const details = prompt("تفاصيل إضافية (اختياري):") || null;
+      const {error}=await db.from("listing_reports").insert({listing_id:id,reporter_id:user.id,reason:reason.trim().slice(0,80),details:details?.trim().slice(0,1000)||null});
+      if(error?.code==="23505")return toast("سبق أن أبلغت عن هذا الإعلان");
+      if(error)throw error;
+      toast("وصل بلاغك إلى فريق الإدارة، شكراً لمساعدتك");
+    } else if (act === "admin-report-status") {
+      if (!user?.is_admin) throw new Error("غير مصرح لك");
+      const status=b.dataset.status;
+      if(!["reviewed","dismissed"].includes(status))throw new Error("حالة غير صالحة");
+      const {error}=await db.from("listing_reports").update({status}).eq("id",id);
+      if(error)throw error; toast("تم تحديث حالة البلاغ"); render();
     } else if (act === "admin-category-toggle") {
       if (!user?.is_admin) throw new Error("غير مصرح لك");
       const {error}=await db.from("categories").update({is_active:b.dataset.active!=="true"}).eq("id",id);
