@@ -188,10 +188,14 @@ async function home() {
     </div>
   </section>
   <section class="shell py-8">${title("أقسام الموقع")}
-    <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.map((c) => `
-      <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-3 hover:border-gold">
-        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="" class="h-16 w-16 rounded-xl bg-white object-contain p-1">` : `<span class="flex h-16 w-16 items-center justify-center rounded-xl bg-navy text-2xl font-extrabold text-white">${esc(String(c.name).charAt(0))}</span>`}
-        <span class="text-center text-xs font-bold">${esc(c.name)}</span></a>`).join("")}</div></section>
+    <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.slice(0, 8).map((c) => `
+      <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-gold">
+        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-2xl font-extrabold text-white">${esc(String(c.name).charAt(0))}</span>`}
+        <span class="text-center text-sm font-bold">${esc(c.name)}</span></a>`).join("")}
+      <a href="#/listings" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 text-navy hover:border-gold">
+        <span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-3xl font-extrabold text-white">•••</span>
+        <span class="text-center text-sm font-bold">المزيد</span>
+      </a></div></section>
   ${featured.length ? `<section class="shell py-4">${title("إعلانات مميزة")}${grid(featured, r)}</section>` : ""}
   <section class="shell py-4">${title("أحدث الإعلانات")}${items.length ? grid(items.slice(0, 12), r) : empty("لا توجد إعلانات بعد", `<a href="#/publish" class="btn-gold mt-4">كن أول من ينشر</a>`)}</section>` };
 }
