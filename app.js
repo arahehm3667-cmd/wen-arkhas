@@ -94,12 +94,41 @@ function mapPayload(kind,body) {
   return p;
 }
 
+const listCacheKey = (entity, params) => "wen-arkhas:list:" + entity + ":" + JSON.stringify(params);
+function readListCache(key) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+function writeListCache(key, value) {
+  try { localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), value })); } catch {}
+}
 const list = async (entity, { q, sort, limit = 100 } = {}) => {
+  const params = { q: q || null, sort: sort || null, limit };
   const p = new URLSearchParams({ limit });
   if (q) p.set("q", JSON.stringify(q));
   if (sort) p.set("sort", sort);
-  const r = await api(`/entities/${entity}?${p}`);
-  return Array.isArray(r) ? r : (r && r.items) || [];
+  const cacheable = ["Category", "Governorate", "City", "Currency", "ExchangeRate"].includes(entity)
+    || (entity === "Listing" && q?.status === "active");
+  const key = listCacheKey(entity, params);
+  const cached = cacheable ? readListCache(key) : null;
+  const ttl = entity === "Listing" ? 2 * 60 * 1000 : 12 * 60 * 60 * 1000;
+  if (cached && Array.isArray(cached.value) && Date.now() - cached.savedAt < ttl) {
+    // Return cached public data immediately; refresh it quietly for the next visit.
+    api(`/entities/${entity}?${p}`).then((fresh) => {
+      const value = Array.isArray(fresh) ? fresh : (fresh && fresh.items) || [];
+      writeListCache(key, value);
+    }).catch(() => {});
+    return cached.value;
+  }
+  try {
+    const r = await api(`/entities/${entity}?${p}`);
+    const value = Array.isArray(r) ? r : (r && r.items) || [];
+    if (cacheable) writeListCache(key, value);
+    return value;
+  } catch (error) {
+    // Stale public data keeps browsing usable on a weak or temporarily unavailable connection.
+    if (cached && Array.isArray(cached.value)) return cached.value;
+    throw error;
+  }
 };
 
 function refs() {
@@ -158,7 +187,7 @@ function card(l, r) {
   const name = (arr, id) => (arr.find((x) => x.id === id) || {}).name || "";
   const img = safeImg((l.images || [])[0]);
   return `<a href="#/listing/${encodeURIComponent(l.id)}" class="block overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-gold hover:shadow-lg">
-    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" loading="lazy" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
+    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" loading="lazy" decoding="async" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
     ${l.is_featured ? `<span class="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-extrabold">مميز</span>` : ""}</div>
     <div class="space-y-1 p-3">
       <p class="truncate text-[11px] text-muted">${esc(name(r.cats, l.category_id))}</p>
@@ -175,11 +204,11 @@ const options = (arr, value, label, first) => `<option value="">${first}</option
 
 /* ---------- pages ---------- */
 async function home() {
-  const [r, items] = await Promise.all([refs(), list("Listing", { q: { status: "active" }, sort: "-created_date", limit: 100 })]);
+  const [r, items] = await Promise.all([refs(), list("Listing", { q: { status: "active" }, sort: "-created_date", limit: 24 })]);
   const featured = items.filter((l) => l.is_featured).slice(0, 8);
   return { html: `
   <section class="relative bg-navy">
-    <img src="${HERO}" alt="قلعة حلب" class="absolute inset-0 h-full w-full object-cover">
+    <img src="${HERO}" alt="قلعة حلب" fetchpriority="high" decoding="async" class="absolute inset-0 h-full w-full object-cover">
     <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
     <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
       <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
@@ -253,7 +282,7 @@ async function detail(id) {
     html: `<div class="shell py-6"><a href="#/listings" class="text-xs font-bold text-muted">→ العودة إلى الإعلانات</a>
     <div class="mt-3 grid gap-6 lg:grid-cols-[1fr_360px]"><div>
       <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface">${imgs[0] ? `<img id="main-img" src="${esc(imgs[0])}" alt="${esc(l.title)}" class="h-full w-full object-contain">` : `<div class="flex h-full items-center justify-center text-muted">لا توجد صورة</div>`}</div>
-      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
+      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
       <p class="mt-5 text-xs font-bold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · "))}</p>
       <h1 class="text-2xl font-extrabold">${esc(l.title)}</h1><p class="mt-1 text-2xl font-extrabold">${esc(price(l))}</p>
       <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
