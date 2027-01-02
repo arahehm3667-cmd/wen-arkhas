@@ -27,3 +27,17 @@ jobs:
         run: |
           grep -q 'supabase-js@2.57.4' index.html
           grep -Eq 'src="app\.js([?"]|$)' index.html
+      - name: Validate sitemap files
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const xml = fs.readFileSync("sitemap.xml", "utf8");
+          if (!xml.startsWith("<?xml") || !xml.includes("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">") || !xml.includes("</urlset>")) {
+            throw new Error("sitemap.xml is not a sitemap XML document");
+          }
+          const urls = fs.readFileSync("sitemap.txt", "utf8").trim().split("\\n");
+          if (!urls.length || urls.some(url => !url.startsWith("https://")) || new Set(urls).size !== urls.length) {
+            throw new Error("sitemap.txt must contain unique absolute HTTPS URLs, one per line");
+          }
+          console.log("Validated " + urls.length + " text sitemap URLs and sitemap.xml root.");
+          NODE
