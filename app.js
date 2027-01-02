@@ -641,7 +641,7 @@ document.addEventListener("submit", (e) => {
     if (kind === "admin-category") {
       const name = String(values.name||"").trim();
       if (name.length < 2) throw new Error("اسم التصنيف قصير");
-      const slug = name.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,"-").replace(/^-|-$/g,"") + "-" + Math.random().toString(36).slice(2,7);
+      const slug = "category-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8);
       const {error} = await db.from("categories").insert({name,slug,parent_id:values.parent_id||null,is_active:true});
       if (error) throw error;
       toast("تمت إضافة التصنيف");
