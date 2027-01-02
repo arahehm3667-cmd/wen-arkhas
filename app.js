@@ -87,7 +87,7 @@ function mapPayload(kind,body) {
     delete p.currency; delete p.category_slug; delete p.seller_name;
     if(p.price_type==="on_request") p.price=null;
     if(p.price_type!=="on_request" && p.price_syp==null && p.currency_code==="SYP") p.price_syp=p.price;
-    delete p.status;
+    // Keep the requested status: new listings are published as active immediately.
   }
   if(kind==="Favorite") { p.user_id=user.id; delete p.created_by_id; }
   delete p.created_by_id; delete p.created_date;
@@ -361,8 +361,9 @@ async function publish(id) {
         if (!l) payload.status = "active";
         const btn = e.submitter; btn.disabled = true;
         try {
-          await api("/entities/Listing" + (l ? "/" + encodeURIComponent(l.id) : ""), { method: l ? "PUT" : "POST", body: payload });
-          toast("تم الحفظ"); location.hash = "#/my";
+          const saved = await api("/entities/Listing" + (l ? "/" + encodeURIComponent(l.id) : ""), { method: l ? "PUT" : "POST", body: payload });
+          toast(l ? "تم حفظ التعديلات" : "تم نشر الإعلان بنجاح");
+          location.hash = l ? "#/my" : "#/listing/" + encodeURIComponent(saved.id);
         } catch (err) { toast(err.message); btn.disabled = false; }
       };
     },
