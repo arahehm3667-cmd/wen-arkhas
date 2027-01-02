@@ -60,9 +60,9 @@ async function installApp() {
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (isIOS) {
-    alert("لتثبيت وين أرخص على جهازك:\\n1. اضغط زر المشاركة في Safari.\\n2. اختر «إضافة إلى الشاشة الرئيسية».\\n3. اضغط «إضافة».");
+    alert("لتثبيت وين أرخص على جهازك:\n1. اضغط زر المشاركة في Safari.\n2. اختر «إضافة إلى الشاشة الرئيسية».\n3. اضغط «إضافة».");
   } else {
-    alert("لتثبيت وين أرخص:\\nافتح قائمة المتصفح ⋮ ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
+    alert("لتثبيت وين أرخص:\nافتح قائمة المتصفح ⋮ ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
   }
 }
 const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
