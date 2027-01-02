@@ -13,6 +13,11 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
 <script src="config.js"></script>
+<style>
+  /* Keep form controls directly touchable and editable on mobile Safari. */
+  #app input, #app textarea, #app select { pointer-events: auto !important; position: relative; z-index: 1; touch-action: manipulation; -webkit-user-select: text; user-select: text; }
+  #app label { position: relative; }
+</style>
 <style type="text/tailwindcss">
   body { @apply bg-white text-navy antialiased pb-28 lg:pb-0; font-family: Tajawal, system-ui, sans-serif; }
   .shell { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
