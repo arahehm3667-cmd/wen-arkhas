@@ -168,7 +168,7 @@ private fun ListingCard(item: Listing, onClick: () -> Unit) {
             if (item.image.isNotBlank()) {
                 AsyncImage(model = item.image, contentDescription = item.title, modifier = Modifier.size(112.dp).background(Page, RoundedCornerShape(12.dp)))
             } else {
-                Box(Modifier.size(112.dp).background(Page, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Storefront, null, tint = Emerald.copy(alpha = .45f), modifier = Modifier.size(34.dp)) }
+                Box(Modifier.size(112.dp).background(Page, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Home, null, tint = Emerald.copy(alpha = .45f), modifier = Modifier.size(34.dp)) }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(item.category.ifBlank { "إعلان" }, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
