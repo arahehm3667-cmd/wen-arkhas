@@ -46,9 +46,9 @@ async function api(path, { method = "GET", body, form } = {}) {
     const { data } = db.storage.from("listing-images").getPublicUrl(path);
     return { file_url:data.publicUrl };
   }
-  const m = route.match(/^\/entities\/(Listing|Favorite|Category|Governorate|City|Currency|ExchangeRate)(?:\/([^/]+))?$/);
+  const m = route.match(/^\/entities\/(Listing|Favorite|Category|Governorate|City|District|Subdistrict|Currency|ExchangeRate)(?:\/([^/]+))?$/);
   if (!m) throw new Error("عملية غير مدعومة: " + route);
-  const table = ({Listing:"listings",Favorite:"favorites",Category:"categories",Governorate:"governorates",City:"cities",Currency:"currencies",ExchangeRate:"exchange_rates"})[m[1]];
+  const table = ({Listing:"listings",Favorite:"favorites",Category:"categories",Governorate:"governorates",City:"cities",District:"districts",Subdistrict:"subdistricts",Currency:"currencies",ExchangeRate:"exchange_rates"})[m[1]];
   const id = m[2] ? decodeURIComponent(m[2]) : null;
   if (method === "GET" && id) {
     const {data,error}=await db.from(table).select("*").eq("id",id).single(); if(error) throw error; return normalizeRow(m[1],data);
@@ -107,13 +107,15 @@ function refs() {
     list("Category", { sort: "sort_order", limit: 400 }),
     list("Governorate", { sort: "sort_order" }),
     list("City", { sort: "sort_order", limit: 500 }),
+    list("District", { sort: "sort_order", limit: 100 }),
+    list("Subdistrict", { sort: "sort_order", limit: 400 }),
     list("Currency", { sort: "sort_order" }),
     list("ExchangeRate", { sort: "-created_at" }),
-  ]).then(([c, g, ci, cu, r]) => {
+  ]).then(([c, g, ci, di, su, cu, r]) => {
     const on = (x) => x.is_active !== false;
     return {
       cats: c.filter((x) => on(x) && !x.parent_id), subs: c.filter((x) => on(x) && x.parent_id),
-      govs: g.filter(on), cities: ci.filter(on), curs: cu.filter(on),
+      govs: g.filter(on), cities: ci.filter(on), districts: di.filter(on), subdistricts: su.filter(on), curs: cu.filter(on),
       rate: r.find((x) => x.currency_code === "USD"),
     };
   }).catch((e) => { refsPromise = null; throw e; });
@@ -164,7 +166,7 @@ function card(l, r) {
       <p class="truncate text-[11px] text-muted">${esc(name(r.cats, l.category_id))}</p>
       <h3 class="line-clamp-2 min-h-[2.5rem] text-sm font-bold">${esc(l.title)}</h3>
       <p class="font-extrabold">${esc(price(l))}</p>
-      <p class="truncate text-[11px] text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))}</p>
+      <p class="truncate text-[11px] text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · "))}</p>
       <p class="border-t border-line pt-1 text-[11px] text-muted">آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
     </div></a>`;
 }
@@ -207,7 +209,8 @@ async function listings(params) {
   const bySlug = (arr, s) => (arr.find((x) => x.slug === s) || { id: "none" }).id;
   if (f.category) q.category_id = bySlug(r.cats, f.category);
   if (f.gov) q.governorate_id = bySlug(r.govs, f.gov);
-  if (f.city) q.city_id = bySlug(r.cities, f.city);
+  if (f.district) q.district_id = bySlug(r.districts, f.district);
+  if (f.subdistrict) q.subdistrict_id = bySlug(r.subdistricts, f.subdistrict);
   if (f.q) q.title = { $regex: f.q.slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") };
   const factor = f.cur === "USD" ? r.rate?.rate_to_syp : 1;
   const noRate = (f.min || f.max) && !factor;
@@ -225,14 +228,15 @@ async function listings(params) {
       <input name="q" class="field" placeholder="ابحث..." aria-label="بحث">
       <select name="category" class="field" aria-label="القسم">${options(r.cats, "slug", "name", "جميع الأقسام")}</select>
       <select name="gov" class="field" aria-label="المحافظة">${options(r.govs, "slug", "name", "جميع المحافظات")}</select>
-      <select name="city" class="field" aria-label="المدينة">${options(r.cities.filter((c) => c.governorate_id === govId), "slug", "name", "جميع المدن")}</select>
+      <select name="district" class="field" aria-label="المنطقة">${options(r.districts.filter((d) => !govId || d.governorate_id === govId), "slug", "name", "جميع المناطق")}</select>
+      <select name="subdistrict" class="field" aria-label="الناحية">${options(r.subdistricts.filter((n) => !f.district || n.district_id === bySlug(r.districts, f.district)), "slug", "name", "جميع النواحي")}</select>
       <div class="grid grid-cols-2 gap-2"><input name="min" type="number" min="0" class="field" placeholder="السعر من"><input name="max" type="number" min="0" class="field" placeholder="السعر إلى"></div>
       <select name="cur" class="field" aria-label="العملة"><option value="">ليرة سورية</option><option value="USD">دولار</option></select>
       <select name="sort" class="field" aria-label="الترتيب"><option value="">الأحدث أولاً</option><option value="price_asc">السعر: من الأقل</option><option value="price_desc">السعر: من الأعلى</option></select>
       <button class="btn-navy w-full">تطبيق</button><a href="#/listings" class="btn-line w-full">مسح الفلاتر</a>
     </form>
     <div>${noRate ? empty("لم يُحدَّد سعر الصرف بعد") : items.length ? `<p class="mb-3 text-sm text-muted">${items.length} إعلان</p>${grid(items, r)}` : empty("لا توجد إعلانات مطابقة")}</div></div></div>`,
-    after() { const form = $('[data-form="filter"]'); for (const [k, v] of params) if (form.elements[k]) form.elements[k].value = v; },
+    after() { const form = $('[data-form="filter"]'); for (const [k, v] of params) if (form.elements[k]) form.elements[k].value = v; const gov=form.elements.gov, district=form.elements.district, sub=form.elements.subdistrict; gov.onchange=()=>{district.innerHTML=options(r.districts.filter(d=>!gov.value||d.governorate_id===gov.value||d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق"); district.value=""; sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; district.onchange=()=>{sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; if(gov.value){district.innerHTML=options(r.districts.filter(d=>d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق");district.value=params.get("district")||"";} if(district.value){sub.innerHTML=options(r.subdistricts.filter(n=>n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");sub.value=params.get("subdistrict")||"";} },
   };
 }
 
@@ -256,7 +260,7 @@ async function detail(id) {
       ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
       <p class="mt-5 text-xs font-bold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · "))}</p>
       <h1 class="text-2xl font-extrabold">${esc(l.title)}</h1><p class="mt-1 text-2xl font-extrabold">${esc(price(l))}</p>
-      <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
+      <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
       ${l.description ? `<div class="card mt-4"><p class="mb-2 font-extrabold">تفاصيل الإعلان</p><p class="whitespace-pre-line text-sm">${esc(l.description)}</p></div>` : ""}
     </div>
     <aside class="card h-fit space-y-2"><p class="text-xs text-muted">البائع</p><p class="font-extrabold">${esc(l.seller_name || "بائع")}</p>
@@ -297,7 +301,8 @@ async function publish(id) {
         <label><span class="lbl">القسم *</span><select name="category_id" required class="field">${options(r.cats, "id", "name", "اختر القسم")}</select></label>
         <label><span class="lbl">التصنيف الفرعي</span><select name="subcategory_id" class="field"></select></label>
         <label><span class="lbl">المحافظة *</span><select name="governorate_id" required class="field">${options(r.govs, "id", "name", "اختر المحافظة")}</select></label>
-        <label><span class="lbl">المدينة</span><select name="city_id" class="field"></select></label>
+        <label><span class="lbl">المنطقة *</span><select name="district_id" required class="field"></select></label>
+        <label><span class="lbl">الناحية</span><select name="subdistrict_id" class="field"></select></label>
         <label><span class="lbl">نوع السعر</span><select name="price_type" class="field"><option value="fixed">سعر محدد</option><option value="negotiable">قابل للتفاوض</option><option value="on_request">السعر عند التواصل</option></select></label>
         <div class="grid grid-cols-2 gap-2"><label><span class="lbl">السعر</span><input name="price" type="number" min="0" class="field"></label>
           <label><span class="lbl">العملة</span><select name="currency" class="field"><option value="SYP">ل.س</option><option value="USD">$</option></select></label></div>
@@ -311,18 +316,21 @@ async function publish(id) {
     after() {
       const form = $('[data-form="listing"]'), el = form.elements;
       const deps = () => {
-        const s = el.subcategory_id.value, c = el.city_id.value;
+        const s = el.subcategory_id.value, d = el.district_id.value, n = el.subdistrict_id.value;
         el.subcategory_id.innerHTML = options(r.subs.filter((x) => x.parent_id === el.category_id.value), "id", "name", "—");
-        el.city_id.innerHTML = options(r.cities.filter((x) => x.governorate_id === el.governorate_id.value), "id", "name", "اختر المدينة");
-        el.subcategory_id.value = s; el.city_id.value = c;
+        el.district_id.innerHTML = options(r.districts.filter((x) => x.governorate_id === el.governorate_id.value), "id", "name", "اختر المنطقة");
+        el.district_id.value = d;
+        el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية");
+        el.subcategory_id.value = s; el.subdistrict_id.value = n;
       };
       if (l) {
         for (const k of ["title", "description", "category_id", "governorate_id", "price_type", "price", "currency", "contact_phone", "whatsapp"]) if (l[k] != null) el[k].value = l[k];
         el.show_phone.checked = l.show_phone !== false;
       }
       deps();
-      if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.city_id.value = l.city_id || ""; }
       el.category_id.onchange = el.governorate_id.onchange = deps;
+      el.district_id.onchange = () => { const selected = el.subdistrict_id.value; el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية"); el.subdistrict_id.value = selected; };
+      if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.district_id.value = l.district_id || ""; el.district_id.onchange(); el.subdistrict_id.value = l.subdistrict_id || ""; }
       const thumbs = () => { $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line"><img src="${esc(safeImg(u))}" alt="" class="h-full w-full object-cover"><span class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join(""); };
       thumbs();
       $("#thumbs").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { images.splice(Number(b.dataset.i), 1); thumbs(); } };
