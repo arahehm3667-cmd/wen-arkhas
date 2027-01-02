@@ -697,6 +697,8 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("click", async (e) => {
+  const menuLink = e.target.closest("#mobile-menu a");
+  if (menuLink) { $("#mobile-menu").classList.add("hidden"); $('[data-act="menu"]')?.setAttribute("aria-expanded", "false"); return; }
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const { act, id } = b.dataset;
