@@ -124,7 +124,8 @@ private fun WenArkhasApp() {
                 NavigationBarItem(tab == 0, { tab = 0; selected = null }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
                 NavigationBarItem(tab == 1, { tab = 1; selected = null }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("السوق") })
                 NavigationBarItem(tab == 2, { tab = 2; selected = null }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("انشر") })
-                NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })\n                NavigationBarItem(tab == 4, { tab = 4; selected = null }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })
+                NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })
+                NavigationBarItem(tab == 4, { tab = 4; selected = null }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })
             }
         }
     ) { padding ->
@@ -174,12 +175,23 @@ private fun WenArkhasApp() {
                         else -> LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                             item { Text("أحدث الإعلانات  ·  ${shown.size}", color = Emerald, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
                             if (shown.isEmpty()) item { EmptyState("ما في إعلانات مطابقة حالياً", "جرّب تغيير البحث أو التصنيف.") }
-                            items(shown, key = { it.id }) { listing -> ListingCard(listing) { selected = listing } }
+                            items(shown, key = { it.id }) { listing -> ListingCard(listing, favoriteIds.contains(listing.id), onFavorite = {
+                                if (session != null && !favoriteBusy) scope.launch {
+                                    favoriteBusy = true
+                                    try {
+                                        val wasFavorite = favoriteIds.contains(listing.id)
+                                        withContext(Dispatchers.IO) { if (wasFavorite) removeFavorite(session!!, listing.id) else addFavorite(session!!, listing.id) }
+                                        favoriteIds = if (wasFavorite) favoriteIds - listing.id else favoriteIds + listing.id
+                                    } catch (_: Exception) { } finally { favoriteBusy = false }
+                                }
+                            }) { selected = listing } }
                         }
                     }
                 }
                 tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
-                tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->\n                    if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }\n                })\n                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
+                tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->
+                    if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }
+                })\n                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
             }
         }
     }
@@ -278,7 +290,7 @@ private fun clearSession(context: Context) {
 }
 
 @Composable
-private fun ListingCard(item: Listing, onClick: () -> Unit) {
+private fun ListingCard(item: Listing, isFavorite: Boolean = false, onFavorite: () -> Unit = {}, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.image.isNotBlank()) {
@@ -291,6 +303,9 @@ private fun ListingCard(item: Listing, onClick: () -> Unit) {
                 Text(item.title, color = Emerald, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 Text(item.price, color = Emerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 7.dp))
                 if (item.location.isNotBlank()) Text("📍 ${item.location}", color = Color.Gray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = onFavorite, modifier = Modifier.size(34.dp)) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "إضافة إلى المفضلة", tint = if (isFavorite) Color(0xFFB3261E) else Emerald) }
+                }
             }
         }
     }
