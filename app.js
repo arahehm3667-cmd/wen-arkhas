@@ -323,11 +323,20 @@ async function detail(id) {
   const url = location.href;
   const msg = encodeURIComponent(`مرحباً، أنا مهتم بإعلانك على وين أرخص؟: ${l.title}\n${url}`);
   const name = (arr, x) => (arr.find((y) => y.id === x) || {}).name || "";
+  let related = [];
+  if (l.category_id) {
+    try {
+      related = (await list("Listing", { q: { status: "active", category_id: l.category_id }, sort: "-created_date", limit: 12 }))
+        .filter((item) => item.id !== l.id)
+        .sort((a, b) => Number(b.governorate_id === l.governorate_id) - Number(a.governorate_id === l.governorate_id))
+        .slice(0, 4);
+    } catch (error) { console.warn("تعذر تحميل الإعلانات المشابهة", error); }
+  }
   return {
     html: `<div class="shell py-6"><a href="#/listings" class="text-xs font-bold text-muted">→ العودة إلى الإعلانات</a>
     <div class="mt-3 grid gap-6 lg:grid-cols-[1fr_360px]"><div>
       <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface">${imgs[0] ? `<img id="main-img" src="${esc(imgs[0])}" alt="${esc(l.title)}" class="h-full w-full object-contain">` : `<div class="flex h-full items-center justify-center text-muted">لا توجد صورة</div>`}</div>
-      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
+      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button type="button" data-act="img" data-src="${esc(u)}" aria-label="عرض صورة أخرى للإعلان" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-gold"><img src="${esc(u)}" alt="" loading="lazy" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
       <p class="mt-5 text-xs font-bold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · "))}</p>
       <h1 class="text-2xl font-extrabold">${esc(l.title)}</h1><p class="mt-1 text-2xl font-extrabold">${esc(price(l))}</p>
       <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
@@ -339,7 +348,9 @@ async function detail(id) {
       <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
       <button data-act="report" data-id="${esc(l.id)}" class="w-full py-2 text-sm font-bold text-red-700">الإبلاغ عن إعلان مخالف</button>
       <div class="mt-4 border-t border-line pt-4"><p class="font-extrabold">تقييم البائع</p><p class="mt-1 text-sm text-muted">${reviews.length ? "★ "+avgRating.toFixed(1)+" من 5 · "+reviews.length+" تقييم" : "لا توجد تقييمات بعد"}</p>${user && user.id!==l.user_id && !alreadyReviewed ? `<form data-form="seller-review" class="mt-3 space-y-2"><input type="hidden" name="listing_id" value="${esc(l.id)}"><input type="hidden" name="seller_id" value="${esc(l.user_id)}"><label class="lbl">تقييمك</label><select class="field" name="rating" required><option value="5">5 - ممتاز</option><option value="4">4 - جيد جداً</option><option value="3">3 - جيد</option><option value="2">2 - مقبول</option><option value="1">1 - سيئ</option></select><textarea class="field" name="comment" maxlength="1000" placeholder="اكتب تجربتك (اختياري)"></textarea><button class="btn-line w-full">إرسال التقييم</button></form>` : !user ? `<a href="#/login" class="mt-3 block text-sm font-bold text-gold-dark">سجّل الدخول لتقييم البائع</a>` : ""}</div>
-    </aside></div></div>`,
+    </aside></div>
+    ${related.length ? `<section class="mt-8"><div class="mb-3 flex items-center justify-between"><h2 class="text-lg font-extrabold">إعلانات مشابهة</h2><a href="#/listings?category=${esc((r.cats.find(c=>c.id===l.category_id)||{}).slug||"")}" class="text-xs font-bold text-gold-dark">المزيد من الإعلانات ←</a></div>${grid(related,r)}</section>` : ""}
+    </div>`,
   };
 }
 
