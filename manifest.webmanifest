@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "وين أرخص؟",
+  "short_name": "وين أرخص؟",
+  "description": "سوق واحد لكل سوريا — ابحث وقارن ووفر مالك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0E2F5A",
+  "icons": [
+    {
+      "src": "/assets/wen-arkhas-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
