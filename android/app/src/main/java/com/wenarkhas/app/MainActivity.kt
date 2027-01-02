@@ -191,7 +191,8 @@ private fun WenArkhasApp() {
                 tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
                 tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->
                     if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }
-                })\n                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
+                })
+                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
             }
         }
     }
