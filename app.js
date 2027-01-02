@@ -162,7 +162,7 @@ function card(l, r) {
   const name = (arr, id) => (arr.find((x) => x.id === id) || {}).name || "";
   const img = safeImg((l.images || [])[0]);
   return `<a href="#/listing/${encodeURIComponent(l.id)}" class="block overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-gold hover:shadow-lg">
-    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" loading="lazy" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
+    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" width="640" height="480" loading="lazy" decoding="async" fetchpriority="low" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
     ${l.is_featured ? `<span class="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-extrabold">مميز</span>` : ""}</div>
     <div class="space-y-1 p-3">
       <p class="truncate text-[11px] text-muted">${esc(name(r.cats, l.category_id))}</p>
@@ -194,7 +194,7 @@ async function home() {
   <section class="shell py-8">${title("أقسام الموقع")}
     <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.slice(0, 8).map((c) => `
       <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-gold">
-        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" loading="lazy" decoding="async" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span role="img" aria-label="${esc(c.name)}" class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-[42px] leading-none text-white shadow-inner">${/سيارات|مركبات/.test(c.name) ? "🚗" : /عقار|منازل|بيوت/.test(c.name) ? "🏠" : /أزياء|ملابس|ألبسة/.test(c.name) ? "👕" : /أثاث|مفروشات/.test(c.name) ? "🛋️" : /موبايل|هاتف|إلكترون/.test(c.name) ? "📱" : /أجهزة منزلية/.test(c.name) ? "🧺" : /معدات|أدوات/.test(c.name) ? "🛠️" : /طعام|غذاء|مواد غذائية/.test(c.name) ? "🥫" : /خدمات/.test(c.name) ? "🧰" : "🛍️"}</span>`}
+        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" width="80" height="80" loading="lazy" decoding="async" fetchpriority="low" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span role="img" aria-label="${esc(c.name)}" class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-[42px] leading-none text-white shadow-inner">${/سيارات|مركبات/.test(c.name) ? "🚗" : /عقار|منازل|بيوت/.test(c.name) ? "🏠" : /أزياء|ملابس|ألبسة/.test(c.name) ? "👕" : /أثاث|مفروشات/.test(c.name) ? "🛋️" : /موبايل|هاتف|إلكترون/.test(c.name) ? "📱" : /أجهزة منزلية/.test(c.name) ? "🧺" : /معدات|أدوات/.test(c.name) ? "🛠️" : /طعام|غذاء|مواد غذائية/.test(c.name) ? "🥫" : /خدمات/.test(c.name) ? "🧰" : "🛍️"}</span>`}
         <span class="text-center text-sm font-bold">${esc(c.name)}</span></a>`).join("")}
       <a href="#/listings" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 text-navy hover:border-gold">
         <span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-3xl font-extrabold text-white">•••</span>
