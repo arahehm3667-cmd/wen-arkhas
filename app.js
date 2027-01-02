@@ -750,7 +750,7 @@ document.addEventListener("click", async (e) => {
       const main = $("#main-img");
       if (main) {
         main.src = b.dataset.src;
-        main.alt = main.alt.replace(/ - الصورة \\d+$/, "") + " - الصورة " + (Number(b.dataset.index) + 1);
+        main.alt = main.alt.replace(/ - الصورة \d+$/, "") + " - الصورة " + (Number(b.dataset.index) + 1);
         $("#gallery-count").textContent = (Number(b.dataset.index) + 1) + " / " + document.querySelectorAll('[data-act="img"]').length;
         document.querySelectorAll('[data-act="img"]').forEach((thumb) => {
           const active = thumb === b;
