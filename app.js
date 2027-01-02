@@ -86,8 +86,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 async function currentUser() {
   const { data: { user: u }, error } = await db.auth.getUser();
   if (error || !u) return null;
-  const { data: p } = await db.from("profiles").select("id,full_name,avatar_url").eq("id",u.id).maybeSingle();
-  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, avatar_url:p?.avatar_url || "" };
+  const { data: p } = await db.from("profiles").select("id,full_name,avatar_url,is_admin").eq("id",u.id).maybeSingle();
+  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, avatar_url:p?.avatar_url || "", is_admin:p?.is_admin === true };
 }
 async function api(path, { method = "GET", body, form } = {}) {
   const [route, queryString=""] = path.split("?");
@@ -183,7 +183,7 @@ function refs() {
 const LOGO = (s = "text-2xl") => `<span class="${s} font-extrabold leading-none"><span class="text-navy">وين</span> <span class="text-gold">أرخص؟</span></span>`;
 
 function chrome(route) {
-  const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"]];
+  const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"], ...(user?.is_admin ? [["#/admin", "لوحة الإدارة"]] : [])];
   const account = user
     ? `<span class="text-sm font-bold">${esc(user.full_name || user.email)}</span> <button data-act="logout" class="btn-gold !px-4 !py-1.5">خروج</button>`
     : `<a href="#/login" class="btn-gold !px-4 !py-1.5">دخول / تسجيل</a>`;
@@ -335,6 +335,22 @@ async function detail(id) {
       <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
     </aside></div></div>`,
   };
+}
+
+async function adminDashboard() {
+  if (!user?.is_admin) throw new Error("هذه الصفحة مخصصة للإدارة فقط");
+  const [all, profiles] = await Promise.all([
+    list("Listing", { sort: "-created_date", limit: 200 }),
+    db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false }).limit(200)
+  ]);
+  if (profiles.error) throw profiles.error;
+  const counts = { active:0, pending:0, rejected:0, sold:0, archived:0 };
+  all.forEach(x => { if (x.status in counts) counts[x.status]++; });
+  const status = { active:"منشور", pending:"قيد المراجعة", rejected:"مرفوض", sold:"مباع", archived:"مؤرشف" };
+  return { html:`<div class="shell py-6"><h1 class="mb-5 text-2xl font-extrabold">لوحة الإدارة</h1>
+    <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">${[["إجمالي الإعلانات",all.length],["المنشورة",counts.active],["قيد المراجعة",counts.pending],["المستخدمون",profiles.data.length]].map(([k,v])=>`<div class="card"><p class="text-sm text-muted">${k}</p><p class="mt-1 text-2xl font-extrabold">${num(v)}</p></div>`).join("")}</div>
+    <h2 class="mb-3 text-lg font-extrabold">إدارة الإعلانات</h2>
+    ${all.length ? all.map(x=>`<article class="card mb-3 flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><p class="text-xs font-bold text-gold-dark">${esc(status[x.status]||x.status||"غير محدد")}</p><p class="truncate font-bold">${esc(x.title)}</p><p class="text-xs text-muted">${esc(price(x))} · ${esc(date(x.created_at||x.created_date))}</p></div><div class="flex flex-wrap gap-2"><a class="btn-line" href="#/listing/${encodeURIComponent(x.id)}">عرض</a>${x.status!=="active"?`<button class="btn-gold" data-act="admin-approve" data-id="${esc(x.id)}">نشر</button>`:""}${x.status!=="rejected"?`<button class="btn-line !text-red-700" data-act="admin-reject" data-id="${esc(x.id)}">رفض</button>`:""}</div></article>`).join(""):empty("لا توجد إعلانات")}</div>` };
 }
 
 async function favorites() {
@@ -568,7 +584,7 @@ async function render() {
       </div>
     </section>` : `<p class="p-10 text-center">جارٍ التحميل...</p>`;
   try {
-    const protectedPage = ["publish", "edit", "my", "favorites"].includes(page);
+    const protectedPage = ["publish", "edit", "my", "favorites", "admin"].includes(page);
     const view = protectedPage && !user ? auth()
       : page === "listings" ? await listings(params)
       : page === "listing" ? await detail(id)
@@ -576,6 +592,7 @@ async function render() {
       : page === "edit" ? await publish(id)
       : page === "my" ? await mine()
       : page === "favorites" ? await favorites()
+      : page === "admin" ? await adminDashboard()
       : page === "login" ? auth()
       : await home();
     if (mySeq !== seq) return;
@@ -613,6 +630,15 @@ document.addEventListener("click", async (e) => {
       if (b.dataset.fav) await api("/entities/Favorite/" + encodeURIComponent(b.dataset.fav), { method: "DELETE" });
       else await api("/entities/Favorite", { method: "POST", body: { listing_id: id } });
       render();
+    } else if (act === "admin-approve" || act === "admin-reject") {
+      if (!user?.is_admin) throw new Error("غير مصرح لك");
+      const reason = act === "admin-reject" ? prompt("اكتب سبب رفض الإعلان:") : null;
+      if (act === "admin-reject" && reason === null) return;
+      if (act === "admin-reject" && !reason.trim()) return toast("اكتب سبب الرفض");
+      const patch = act === "admin-approve" ? { status:"active", rejection_reason:null } : { status:"rejected", rejection_reason:reason.trim() };
+      const { error } = await db.from("listings").update(patch).eq("id", id);
+      if (error) throw error;
+      toast(act === "admin-approve" ? "تم نشر الإعلان" : "تم رفض الإعلان"); render();
     } else if (act === "delete" && confirm("حذف الإعلان نهائياً؟ لا يمكن التراجع.")) {
       await api("/entities/Listing/" + encodeURIComponent(id), { method: "DELETE" });
       toast("تم الحذف"); render();
