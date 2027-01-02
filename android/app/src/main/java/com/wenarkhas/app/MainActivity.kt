@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -90,8 +91,11 @@ private fun WenArkhasApp() {
     var refresh by remember { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var session by remember { mutableStateOf(loadSession(context)) }
+    var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var favoriteBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(refresh) {
+    LaunchedEffect(session?.accessToken) {\n        favoriteIds = if (session == null) emptySet() else try { withContext(Dispatchers.IO) { loadFavoriteIds(session!!) } } catch (_: Exception) { emptySet() }\n    }\n\n    LaunchedEffect(refresh) {
         loading = true
         error = ""
         try {
@@ -116,7 +120,7 @@ private fun WenArkhasApp() {
                 NavigationBarItem(tab == 0, { tab = 0; selected = null }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
                 NavigationBarItem(tab == 1, { tab = 1; selected = null }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("السوق") })
                 NavigationBarItem(tab == 2, { tab = 2; selected = null }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("انشر") })
-                NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })
+                NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })\n                NavigationBarItem(tab == 4, { tab = 4; selected = null }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })
             }
         }
     ) { padding ->
@@ -171,7 +175,7 @@ private fun WenArkhasApp() {
                     }
                 }
                 tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
-                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null })
+                tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->\n                    if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }\n                })\n                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
             }
         }
     }
@@ -339,6 +343,35 @@ private fun openDialer(phone: String) {
 }
 
 private var appContext: android.content.Context? = null
+
+
+private fun authenticatedRequest(session: AuthSession, url: String, method: String, body: JSONObject? = null): String {
+    val builder = Request.Builder().url(url).header("apikey", PUBLIC_KEY).header("Authorization", "Bearer " + session.accessToken)
+    when (method) {
+        "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType()))
+        "DELETE" -> builder.delete()
+        else -> builder.get()
+    }
+    http.newCall(builder.build()).execute().use { response ->
+        val raw = response.body?.string().orEmpty()
+        if (!response.isSuccessful) throw IllegalStateException("تعذّر تحديث المفضلة (" + response.code + ").")
+        return raw
+    }
+}
+
+private fun loadFavoriteIds(session: AuthSession): Set<String> {
+    val raw = authenticatedRequest(session, "$API/rest/v1/favorites?select=listing_id&user_id=eq." + session.userId, "GET")
+    val rows = JSONArray(raw)
+    return (0 until rows.length()).map { rows.getJSONObject(it).optString("listing_id") }.toSet()
+}
+
+private fun addFavorite(session: AuthSession, listingId: String) {
+    authenticatedRequest(session, "$API/rest/v1/favorites", "POST", JSONObject().put("user_id", session.userId).put("listing_id", listingId))
+}
+
+private fun removeFavorite(session: AuthSession, listingId: String) {
+    authenticatedRequest(session, "$API/rest/v1/favorites?user_id=eq." + session.userId + "&listing_id=eq." + listingId, "DELETE")
+}
 
 private fun request(url: String): JSONArray {
     val req = Request.Builder().url(url).header("apikey", PUBLIC_KEY).header("Authorization", "Bearer $PUBLIC_KEY").build()
