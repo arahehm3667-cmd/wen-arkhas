@@ -183,7 +183,7 @@ async function home() {
   const featured = items.filter((l) => l.is_featured).slice(0, 8);
   return { html: `
   <section class="relative bg-navy">
-    ${lowDataMode ? "" : `<img src="${HERO}" alt="قلعة حلب" fetchpriority="low" decoding="async" class="absolute inset-0 h-full w-full object-cover">`}
+    ${lowDataMode ? "" : `<img src="${HERO}" alt="قلعة حلب" width="1066" height="595" loading="eager" fetchpriority="high" decoding="async" class="absolute inset-0 h-full w-full object-cover">`}
     <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
     <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
       <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
