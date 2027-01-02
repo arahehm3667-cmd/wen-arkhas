@@ -319,17 +319,18 @@ async function publish(id) {
         const s = el.subcategory_id.value, d = el.district_id.value, n = el.subdistrict_id.value;
         el.subcategory_id.innerHTML = options(r.subs.filter((x) => x.parent_id === el.category_id.value), "id", "name", "—");
         el.district_id.innerHTML = options(r.districts.filter((x) => x.governorate_id === el.governorate_id.value), "id", "name", "اختر المنطقة");
+        el.district_id.value = d;
         el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية");
-        el.subcategory_id.value = s; el.district_id.value = d; el.subdistrict_id.value = n;
+        el.subcategory_id.value = s; el.subdistrict_id.value = n;
       };
       if (l) {
         for (const k of ["title", "description", "category_id", "governorate_id", "price_type", "price", "currency", "contact_phone", "whatsapp"]) if (l[k] != null) el[k].value = l[k];
         el.show_phone.checked = l.show_phone !== false;
       }
       deps();
-      if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.district_id.value = l.district_id || ""; el.district_id.onchange(); el.subdistrict_id.value = l.subdistrict_id || ""; }
       el.category_id.onchange = el.governorate_id.onchange = deps;
       el.district_id.onchange = () => { const selected = el.subdistrict_id.value; el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية"); el.subdistrict_id.value = selected; };
+      if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.district_id.value = l.district_id || ""; el.district_id.onchange(); el.subdistrict_id.value = l.subdistrict_id || ""; }
       const thumbs = () => { $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line"><img src="${esc(safeImg(u))}" alt="" class="h-full w-full object-cover"><span class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join(""); };
       thumbs();
       $("#thumbs").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { images.splice(Number(b.dataset.i), 1); thumbs(); } };
