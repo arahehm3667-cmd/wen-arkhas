@@ -410,19 +410,50 @@ function auth() {
         else {location.reload();}
       };
       form.onsubmit=async e=>{
-        e.preventDefault(); const v=Object.fromEntries(new FormData(form));
-        const btn=e.submitter;btn.disabled=true;
+        e.preventDefault();
+        const v=Object.fromEntries(new FormData(form));
+        const registering=form.dataset.mode==="register";
+        const email=String(v.email||"").trim().toLowerCase();
+        const password=String(v.password||"");
+        const fullName=String(v.full_name||"").trim();
+        if(!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return toast("اكتب بريداً إلكترونياً صحيحاً");
+        if(password.length<8) return toast("كلمة المرور يجب ألا تقل عن 8 أحرف");
+        if(registering && fullName.length<2) return toast("اكتب اسمك الكامل");
+        const btn=e.submitter || form.querySelector('button[type="submit"],button:not([type])');
+        if(btn) { btn.disabled=true; btn.textContent=registering?"جارٍ إنشاء الحساب...":"جارٍ تسجيل الدخول..."; }
         try{
-          if(form.dataset.mode==="register"){
-            const {data,error}=await db.auth.signUp({email:v.email.trim(),password:v.password,options:{data:{full_name:v.full_name.trim()}}});
-            if(error)throw error;
-            if(data.session){user=await currentUser();location.hash="#/";}
-            else toast("تم إنشاء الحساب. افحص بريدك لتأكيد التسجيل ثم سجّل الدخول.");
+          if(registering){
+            const {data,error}=await db.auth.signUp({
+              email,password,
+              options:{data:{full_name:fullName},emailRedirectTo:location.origin+location.pathname}
+            });
+            if(error) throw error;
+            if(data.session){
+              user=await currentUser();
+              toast("تم إنشاء حسابك بنجاح");
+              location.hash="#/";
+            }else{
+              toast("تم إرسال رابط تأكيد إلى بريدك الإلكتروني. افتح الرسالة وأكّد الحساب قبل تسجيل الدخول.");
+              form.reset();
+            }
           }else{
-            const {error}=await db.auth.signInWithPassword({email:v.email.trim(),password:v.password});if(error)throw error;
-            user=await currentUser();location.hash="#/";
+            const {error}=await db.auth.signInWithPassword({email,password});
+            if(error) throw error;
+            user=await currentUser();
+            location.hash="#/";
           }
-        }catch(err){toast(err.message||"تعذّر تسجيل الدخول");}finally{btn.disabled=false;}
+        }catch(err){
+          const msg=String(err?.message||"");
+          const friendly= /already registered|already been registered|user already exists/i.test(msg) ? "هذا البريد مسجّل مسبقاً. اضغط «لدي حساب» وسجّل الدخول."
+            : /password should be|weak password|password is too short/i.test(msg) ? "كلمة المرور ضعيفة؛ استخدم 8 أحرف على الأقل."
+            : /rate limit|too many requests/i.test(msg) ? "محاولات كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مجدداً."
+            : /email not confirmed/i.test(msg) ? "أكد بريدك الإلكتروني من الرسالة التي وصلتك أولاً."
+            : /invalid login credentials/i.test(msg) ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+            : msg || "تعذّر إكمال العملية. حاول مرة أخرى.";
+          toast(friendly);
+        }finally{
+          if(btn){btn.disabled=false;btn.textContent=registering?"إنشاء الحساب":"دخول";}
+        }
       };
     }
   };
