@@ -258,11 +258,13 @@ private fun PublishListingScreen(
     var currency by remember { mutableStateOf("SYP") }
     var priceType by remember { mutableStateOf("fixed") }
     var category by remember { mutableStateOf<SelectOption?>(null) }
+    var subcategory by remember { mutableStateOf<SelectOption?>(null) }
     var governorate by remember { mutableStateOf<SelectOption?>(null) }
     var district by remember { mutableStateOf<SelectOption?>(null) }
     var subdistrict by remember { mutableStateOf<SelectOption?>(null) }
     var city by remember { mutableStateOf<SelectOption?>(null) }
     var categoryExpanded by remember { mutableStateOf(false) }
+    var subcategoryExpanded by remember { mutableStateOf(false) }
     var governorateExpanded by remember { mutableStateOf(false) }
     var districtExpanded by remember { mutableStateOf(false) }
     var subdistrictExpanded by remember { mutableStateOf(false) }
@@ -286,7 +288,14 @@ private fun PublishListingScreen(
                 Box {
                     OutlinedTextField(category?.name ?: "", {}, readOnly = true, label = { Text("التصنيف *") }, placeholder = { Text("اختر التصنيف") }, modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = true })
                     DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                        categories.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { category = option; categoryExpanded = false }) }
+                        categories.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { category = option; subcategory = null; categoryExpanded = false }) }
+                    }
+                }
+                val matchingSubcategories = categories.filter { it.parentId == category?.id }
+                Box(Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(subcategory?.name ?: "", {}, readOnly = true, enabled = category != null && matchingSubcategories.isNotEmpty(), label = { Text("التصنيف الفرعي (اختياري)") }, placeholder = { Text("اختر تصنيفاً فرعياً") }, modifier = Modifier.fillMaxWidth().clickable { subcategoryExpanded = true })
+                    DropdownMenu(expanded = subcategoryExpanded, onDismissRequest = { subcategoryExpanded = false }) {
+                        matchingSubcategories.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { subcategory = option; subcategoryExpanded = false }) }
                     }
                 }
                 Box(Modifier.padding(top = 8.dp)) {
@@ -356,6 +365,7 @@ private fun PublishListingScreen(
                                     .put("title", title.trim())
                                     .put("description", description.trim())
                                     .put("category_id", category!!.id)
+                                    .put("subcategory_id", subcategory?.id?.let { it } ?: JSONObject.NULL)
                                     .put("governorate_id", governorate!!.id)
                                     .put("district_id", district?.id?.let { it } ?: JSONObject.NULL)
                                     .put("subdistrict_id", subdistrict?.id?.let { it } ?: JSONObject.NULL)
