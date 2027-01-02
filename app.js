@@ -641,7 +641,7 @@ async function render() {
   }
 }
 
-document.addEventListener("submit", (e) => {
+document.addEventListener("submit", async (e) => {
   const kind = e.target.dataset.form;
   if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate" && kind !== "account" && kind !== "seller-review") return;
   e.preventDefault();
