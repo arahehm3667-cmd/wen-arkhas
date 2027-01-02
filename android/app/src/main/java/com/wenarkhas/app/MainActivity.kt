@@ -394,7 +394,7 @@ private fun loadPublishOptions(): PublishOptions {
         }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
     }
     return PublishOptions(
-        categories = options("categories").filter { true },
+        categories = options("categories").filter { option -> option.parentId == null },
         governorates = options("governorates"),
         districts = options("districts", "governorate_id"),
         subdistricts = options("subdistricts", "district_id"),
