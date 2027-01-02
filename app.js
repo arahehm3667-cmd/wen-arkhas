@@ -120,7 +120,7 @@ function refs() {
 }
 
 /* ---------- layout ---------- */
-const LOGO = (s = "text-2xl") => `<span class="${s} font-extrabold leading-none"><span class="text-navy">وين</span> <span class="text-gold">أرخص؟</span></span>`;
+const LOGO = (s = "text-2xl") => `<img src="./assets/wen-arkhas-logo.svg" alt="وين أرخص؟" class="h-10 w-auto max-w-[190px] object-contain" width="190" height="48">`;
 
 function chrome(route) {
   const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"]];
@@ -131,7 +131,7 @@ function chrome(route) {
   <div class="sticky top-0 z-40 border-b border-line bg-white">
     <div class="shell flex h-[72px] items-center justify-between gap-3">
       <a href="#/listings" class="flex h-10 w-10 items-center justify-center text-2xl text-navy lg:hidden" aria-label="بحث">⌕</a>
-      <a href="#/" class="mx-auto flex items-center gap-2 lg:mx-0"><span class="text-3xl leading-none" aria-hidden="true">🛒</span>${LOGO("text-2xl")}</a>
+      <a href="#/" class="mx-auto flex items-center gap-2 lg:mx-0">${LOGO("text-2xl")}</a>
       <button type="button" data-act="menu" aria-label="القائمة" aria-expanded="false" class="flex h-10 w-10 items-center justify-center text-3xl text-navy lg:hidden">☰</button>
       <form data-form="search" class="hidden max-w-md flex-1 gap-2 lg:flex"><input name="q" class="field" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث"><button class="btn-gold">بحث</button></form>
       <div class="hidden items-center gap-2 lg:flex">${account}</div>
