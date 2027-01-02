@@ -38,6 +38,33 @@ async function optimizeListingImage(file) {
 }
 
 let user = null, refsPromise = null, seq = 0, recoveryMode = false;
+let deferredInstallPrompt = null;
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  toast("تم تثبيت وين أرخص بنجاح");
+});
+async function installApp() {
+  if (isStandalone()) return toast("وين أرخص مثبت بالفعل على جهازك");
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const result = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (result.outcome === "accepted") toast("جاري تثبيت وين أرخص");
+    return;
+  }
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isIOS) {
+    alert("لتثبيت وين أرخص على جهازك:\\n1. اضغط زر المشاركة في Safari.\\n2. اختر «إضافة إلى الشاشة الرئيسية».\\n3. اضغط «إضافة».");
+  } else {
+    alert("لتثبيت وين أرخص:\\nافتح قائمة المتصفح ⋮ ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
+  }
+}
 const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
 const lowDataMode = !!(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || ""));
 
@@ -167,7 +194,7 @@ function chrome(route) {
     </div>
     <div id="mobile-menu" class="hidden border-t border-line bg-white px-4 py-3 lg:hidden">
       <div class="grid grid-cols-2 gap-2">${links.map(([h,t]) => `<a href="${h}" class="rounded-xl bg-surface px-4 py-3 text-center text-sm font-bold text-navy">${t}</a>`).join("")}</div>
-      <div class="mt-3">${account}</div>
+      <div class="mt-3 grid grid-cols-2 gap-2">${account}<button type="button" data-act="install" class="btn-navy !px-3 !py-2">تثبيت التطبيق</button></div>
     </div>
     <div class="hidden bg-navy lg:block"><nav class="shell flex gap-1 overflow-x-auto py-2">${links.map(([h, t]) =>
       `<a href="${h}" class="whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-bold ${route === h.slice(2) ? "bg-white/10 text-gold" : "text-white/85"}">${t}</a>`).join("")}</nav></div>
@@ -568,6 +595,7 @@ document.addEventListener("click", async (e) => {
   const { act, id } = b.dataset;
   try {
     if (act === "menu") { const menu = $("#mobile-menu"); const open = menu.classList.toggle("hidden") === false; b.setAttribute("aria-expanded", String(open)); }
+    else if (act === "install") await installApp();
     else if (act === "logout") { await db.auth.signOut(); user = null; location.hash === "#/" ? render() : (location.hash = "#/"); }
     else if (act === "reload") render();
     else if (act === "img") $("#main-img").src = b.dataset.src;
