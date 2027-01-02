@@ -491,7 +491,16 @@ async function render() {
   const params = new URLSearchParams(qs);
   chrome(path);
   const app = $("#app");
-  app.innerHTML = `<p class="p-10 text-center">جارٍ التحميل...</p>`;
+  app.innerHTML = !page ? `
+    <section class="relative min-h-[340px] bg-navy" aria-busy="true">
+      ${lowDataMode ? "" : `<img src="${HERO}" alt="قلعة حلب" width="1066" height="595" loading="eager" fetchpriority="high" decoding="async" class="absolute inset-0 h-full w-full object-cover">`}
+      <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
+      <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
+        <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
+        <p class="mt-2 text-lg text-white">كل سوريا بسوق واحد</p>
+        <span class="btn-gold mt-6 min-w-56 !px-8 !py-4 text-base opacity-80">جارٍ تجهيز الصفحة...</span>
+      </div>
+    </section>` : `<p class="p-10 text-center">جارٍ التحميل...</p>`;
   try {
     const protectedPage = ["publish", "edit", "my", "favorites"].includes(page);
     const view = protectedPage && !user ? auth()
@@ -554,6 +563,10 @@ db.auth.onAuthStateChange((event, session) => {
 
 addEventListener("hashchange", render);
 (async () => {
-  user = await currentUser().catch(() => null);
+  // Render the public page immediately; session/profile lookup must not block first paint.
   render();
+  user = await currentUser().catch(() => null);
+  const [path] = location.hash.replace(/^#\\/?/, "").split("?");
+  if (!path) chrome(path);
+  else render();
 })();
