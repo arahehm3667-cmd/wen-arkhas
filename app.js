@@ -333,8 +333,7 @@ async function detail(id) {
       ${l.description ? `<div class="card mt-4"><p class="mb-2 font-extrabold">تفاصيل الإعلان</p><p class="whitespace-pre-line text-sm">${esc(l.description)}</p></div>` : ""}
     </div>
     <aside class="card h-fit space-y-2"><p class="text-xs text-muted">البائع</p><p class="font-extrabold">${esc(l.seller_name || "بائع")}</p>
-      ${l.show_phone !== false && phone ? `<a href="tel:${esc(phone)}" class="btn-navy w-full">اتصال <span dir="ltr">${esc(l.contact_phone)}</span></a>` : ""}
-      ${wa ? `<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener noreferrer" class="btn w-full bg-[#128C4B] text-white">تواصل عبر واتساب</a>` : ""}
+      ${l.show_phone !== false && phone ? (wa ? `<a href="https://wa.me/${wa}?text=${msg}" target="_blank" rel="noopener noreferrer" class="btn w-full bg-[#128C4B] text-white">تواصل عبر واتساب <span dir="ltr">${esc(l.contact_phone)}</span></a>` : `<a href="tel:${esc(phone)}" class="btn-navy w-full">اتصال <span dir="ltr">${esc(l.contact_phone)}</span></a>`) : ""}
       <button data-act="fav" data-id="${esc(l.id)}" data-fav="${esc(fav?.id || "")}" class="btn-line w-full">${fav ? "❤️ في المفضلة (إزالة)" : "🤍 إضافة إلى المفضلة"}</button>
       <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
       <button data-act="report" data-id="${esc(l.id)}" class="w-full py-2 text-sm font-bold text-red-700">الإبلاغ عن إعلان مخالف</button>
