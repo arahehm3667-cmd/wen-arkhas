@@ -85,6 +85,7 @@ private fun WenArkhasApp() {
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Listing?>(null) }
+    var editingListing by remember { mutableStateOf<Listing?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -196,12 +197,15 @@ private fun WenArkhasApp() {
                 tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->
                     if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }
                 })
+                tab == 5 && editingListing != null -> EditListingScreen(editingListing!!, myListingsBusy, onCancel = { editingListing = null }, onSave = { updated ->
+                    if (session != null && !myListingsBusy) scope.launch { myListingsBusy = true; myListingsError = ""; try { withContext(Dispatchers.IO) { updateMyListing(session!!, updated) }; myListings = myListings.map { if (it.id == updated.id) updated else it }; listings = listings.map { if (it.id == updated.id) updated else it }; editingListing = null } catch (e: Exception) { myListingsError = e.message ?: "تعذّر حفظ التعديلات" }; myListingsBusy = false }
+                })
                 tab == 5 -> MyListingsScreen(myListings, session != null, myListingsBusy, myListingsError, onRefresh = {
                     if (session != null && !myListingsBusy) scope.launch { myListingsBusy = true; myListingsError = ""; try { myListings = withContext(Dispatchers.IO) { loadMyListings(session!!) } } catch (e: Exception) { myListingsError = e.message ?: "تعذّر تحميل إعلاناتك" }; myListingsBusy = false }
                 }, onDelete = { listing ->
                     if (session != null && !myListingsBusy) scope.launch { myListingsBusy = true; try { withContext(Dispatchers.IO) { deleteMyListing(session!!, listing.id) }; myListings = myListings.filterNot { it.id == listing.id }; listings = listings.filterNot { it.id == listing.id } } catch (e: Exception) { myListingsError = e.message ?: "تعذّر حذف الإعلان" }; myListingsBusy = false }
-                }, onOpen = { selected = it })
-                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet(); myListings = emptyList() })
+                }, onOpen = { selected = it }, onEdit = { editingListing = it })
+                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet(); myListings = emptyList(); editingListing = null })
             }
         }
     }
@@ -209,8 +213,40 @@ private fun WenArkhasApp() {
 
 
 
+
 @Composable
-private fun MyListingsScreen(items: List<Listing>, signedIn: Boolean, busy: Boolean, error: String, onRefresh: () -> Unit, onDelete: (Listing) -> Unit, onOpen: (Listing) -> Unit) {
+private fun EditListingScreen(item: Listing, busy: Boolean, onCancel: () -> Unit, onSave: (Listing) -> Unit) {
+    var title by remember(item.id) { mutableStateOf(item.title) }
+    var description by remember(item.id) { mutableStateOf(item.description) }
+    var price by remember(item.id) { mutableStateOf(item.price.takeWhile { it.isDigit() || it == '.' || it == ',' }) }
+    var phone by remember(item.id) { mutableStateOf(item.phone) }
+    var whatsapp by remember(item.id) { mutableStateOf(item.whatsapp) }
+    var error by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("تعديل الإعلان", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        Text("يمكنك تعديل بيانات الإعلان الأساسية. تغيير الصور والموقع سيكون في مرحلة لاحقة.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        OutlinedTextField(title, { title = it }, label = { Text("عنوان الإعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(description, { description = it }, label = { Text("الوصف") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 3)
+        OutlinedTextField(price, { price = it }, label = { Text("السعر") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(whatsapp, { whatsapp = it }, label = { Text("رقم واتساب") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onCancel, enabled = !busy, modifier = Modifier.weight(1f)) { Text("إلغاء") }
+            Button(onClick = {
+                val parsed = price.replace(",", ".").toDoubleOrNull()
+                if (title.isBlank()) error = "اكتب عنوان الإعلان."
+                else if (price.isNotBlank() && (parsed == null || parsed < 0.0)) error = "أدخل سعراً صحيحاً."
+                else { error = ""; onSave(item.copy(title = title.trim(), description = description.trim(), price = if (price.isBlank()) "السعر عند التواصل" else price + " " + item.currency, phone = phone.trim(), whatsapp = whatsapp.trim())) }
+            }, enabled = !busy, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+                if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text("حفظ التعديلات")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyListingsScreen(items: List<Listing>, signedIn: Boolean, busy: Boolean, error: String, onRefresh: () -> Unit, onDelete: (Listing) -> Unit, onOpen: (Listing) -> Unit, onEdit: (Listing) -> Unit) {
     var deleteTarget by remember { mutableStateOf<Listing?>(null) }
     LaunchedEffect(signedIn) { if (signedIn) onRefresh() }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp)) {
@@ -234,6 +270,7 @@ private fun MyListingsScreen(items: List<Listing>, signedIn: Boolean, busy: Bool
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { onOpen(listing) }) { Text("عرض") }
+                            TextButton(onClick = { onEdit(listing) }, enabled = !busy) { Text("تعديل") }
                             TextButton(onClick = { deleteTarget = listing }, enabled = !busy) { Text("حذف", color = Color(0xFFB3261E)) }
                         }
                     }
@@ -486,6 +523,19 @@ private fun loadMyListings(session: AuthSession): List<Listing> {
             categories[row.optString("category_id")].orEmpty(), images.firstOrNull().orEmpty(), images,
             row.optString("contact_phone"), row.optString("whatsapp"), currency, row.optString("status", "pending"))
     }
+}
+
+
+private fun updateMyListing(session: AuthSession, listing: Listing) {
+    val old = JSONArray(authenticatedRequest(session, "$API/rest/v1/listings?id=eq." + listing.id + "&user_id=eq." + session.userId + "&select=price_type", "GET"))
+    if (old.length() == 0) throw IllegalStateException("الإعلان غير موجود أو لا تملك صلاحية تعديله.")
+    val priceText = listing.price.takeWhile { it.isDigit() || it == '.' || it == ',' }.replace(",", ".")
+    val price = priceText.toDoubleOrNull()
+    val body = JSONObject().put("title", listing.title).put("description", listing.description)
+        .put("contact_phone", listing.phone).put("whatsapp", listing.whatsapp)
+    if (price == null) { body.put("price", JSONObject.NULL).put("price_type", "on_request") }
+    else { body.put("price", price).put("price_type", "fixed") }
+    authenticatedRequest(session, "$API/rest/v1/listings?id=eq." + listing.id + "&user_id=eq." + session.userId, "PATCH", body)
 }
 
 private fun deleteMyListing(session: AuthSession, listingId: String) {
