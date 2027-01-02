@@ -310,6 +310,10 @@ async function detail(id) {
   const imgs = (l.images || []).map(safeImg).filter(Boolean);
   const { data: seller } = await db.from("profiles").select("full_name").eq("id", l.user_id).maybeSingle();
   l.seller_name = seller?.full_name || "بائع";
+  const {data:reviews,error:reviewsError}=await db.from("seller_reviews").select("id,rating,comment,created_at,listing_id,reviewer_id").eq("seller_id",l.user_id).order("created_at",{ascending:false}).limit(30);
+  if(reviewsError)throw reviewsError;
+  const avgRating=reviews.length?reviews.reduce((n,r)=>n+Number(r.rating),0)/reviews.length:0;
+  const alreadyReviewed=user&&reviews.some(r=>r.reviewer_id===user.id&&r.listing_id===l.id);
   let fav = null;
   if (user) fav = (await list("Favorite", { q: { listing_id: l.id, created_by_id: user.id }, limit: 1 }))[0] || null;
   const phone = String(l.contact_phone || "").replace(/[^\d+]/g, "");
@@ -334,6 +338,7 @@ async function detail(id) {
       <button data-act="fav" data-id="${esc(l.id)}" data-fav="${esc(fav?.id || "")}" class="btn-line w-full">${fav ? "❤️ في المفضلة (إزالة)" : "🤍 إضافة إلى المفضلة"}</button>
       <button data-act="share" class="btn-line w-full">مشاركة الإعلان</button>
       <button data-act="report" data-id="${esc(l.id)}" class="w-full py-2 text-sm font-bold text-red-700">الإبلاغ عن إعلان مخالف</button>
+      <div class="mt-4 border-t border-line pt-4"><p class="font-extrabold">تقييم البائع</p><p class="mt-1 text-sm text-muted">${reviews.length ? "★ "+avgRating.toFixed(1)+" من 5 · "+reviews.length+" تقييم" : "لا توجد تقييمات بعد"}</p>${user && user.id!==l.user_id && !alreadyReviewed ? `<form data-form="seller-review" class="mt-3 space-y-2"><input type="hidden" name="listing_id" value="${esc(l.id)}"><input type="hidden" name="seller_id" value="${esc(l.user_id)}"><label class="lbl">تقييمك</label><select class="field" name="rating" required><option value="5">5 - ممتاز</option><option value="4">4 - جيد جداً</option><option value="3">3 - جيد</option><option value="2">2 - مقبول</option><option value="1">1 - سيئ</option></select><textarea class="field" name="comment" maxlength="1000" placeholder="اكتب تجربتك (اختياري)"></textarea><button class="btn-line w-full">إرسال التقييم</button></form>` : !user ? `<a href="#/login" class="mt-3 block text-sm font-bold text-gold-dark">سجّل الدخول لتقييم البائع</a>` : ""}</div>
     </aside></div></div>`,
   };
 }
@@ -639,12 +644,22 @@ async function render() {
 
 document.addEventListener("submit", (e) => {
   const kind = e.target.dataset.form;
-  if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate" && kind !== "account") return;
+  if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate" && kind !== "account" && kind !== "seller-review") return;
   e.preventDefault();
   if (kind === "search" || kind === "filter") {
     const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
     const next = "#/listings" + (p.size ? "?" + p : "");
     location.hash === next ? render() : (location.hash = next);
+    return;
+  }
+  if (kind === "seller-review") {
+    if(!user)return location.hash="#/login";
+    const v=Object.fromEntries(new FormData(e.target));
+    const rating=Number(v.rating);
+    if(!Number.isInteger(rating)||rating<1||rating>5)return toast("اختر تقييماً من 1 إلى 5");
+    const btn=e.submitter;if(btn)btn.disabled=true;
+    try{const {error}=await db.from("seller_reviews").insert({listing_id:v.listing_id,seller_id:v.seller_id,reviewer_id:user.id,rating,comment:String(v.comment||"").trim()});if(error?.code==="23505")throw new Error("سبق أن قيّمت هذا البائع على هذا الإعلان");if(error)throw error;toast("شكراً لك، تم إرسال تقييمك");await render();}
+    catch(err){toast(err.message||"تعذّر إرسال التقييم");}finally{if(btn)btn.disabled=false;}
     return;
   }
   if (kind === "account") {
