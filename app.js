@@ -12,6 +12,31 @@ const price = (l) => l.price_type === "on_request" || l.price == null || l.price
   ? "السعر عند التواصل" : num(l.price) + " " + (l.currency === "USD" ? "$" : "ل.س");
 const date = (v) => { const d = new Date(v); return !v || isNaN(d) ? "" : d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
 
+async function optimizeListingImage(file) {
+  // Keep small images untouched; compress larger uploads before sending them to Storage.
+  if (!file || file.size < 300 * 1024 || typeof createImageBitmap !== "function") return file;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 700 * 1024) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const baseName = file.name.replace(/\\.[^.]+$/, "") || "listing-image";
+    return new File([blob], baseName + ".webp", { type: "image/webp", lastModified: Date.now() });
+  } catch (_) {
+    return file;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
 let user = null, refsPromise = null, seq = 0, recoveryMode = false;
 const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
 const lowDataMode = !!(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || ""));
@@ -343,8 +368,11 @@ async function publish(id) {
           if (images.length >= 8) { toast("الحد الأقصى 8 صور"); break; }
           if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > MAX_MB * 1048576) { toast("صورة غير مدعومة أو كبيرة: " + file.name); continue; }
           try {
-            toast("جارٍ رفع الصورة...");
-            const fd = new FormData(); fd.append("file", file);
+            const optimized = await optimizeListingImage(file);
+            toast(optimized.size < file.size
+              ? "تم تحسين حجم الصورة، جارٍ رفعها..."
+              : "جارٍ رفع الصورة...");
+            const fd = new FormData(); fd.append("file", optimized);
             const out = await api("/integration-endpoints/Core/UploadPublicFile", { method: "POST", form: fd });
             if (out?.file_url) { images.push(out.file_url); thumbs(); toast("تم رفع الصورة"); }
           } catch (err) { toast(err.message); }
