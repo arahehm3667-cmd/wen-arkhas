@@ -56,6 +56,60 @@
   .btn-line { @apply btn border border-line bg-white text-navy hover:border-gold; }
   .card { @apply rounded-2xl border border-line bg-surface p-5; }
 </style>
+
+<style>
+/* Mobile-first layout refinements for the installed Android/PWA experience. */
+@media (max-width: 640px) {
+  body { padding-bottom: 5.25rem; overflow-x: hidden; }
+  .shell { padding-left: 12px; padding-right: 12px; }
+  #header .shell { height: 58px; gap: 6px; }
+  #header .shell > a[aria-label="وين أرخص؟"] { gap: 5px; }
+  #header .shell > a[aria-label="وين أرخص؟"] > span { font-size: 21px; }
+  #header .shell > a[aria-label="وين أرخص؟"] svg { width: 34px; height: 29px; }
+  #header .shell > a[aria-label="بحث"], #header button[data-act="menu"] { width: 34px; height: 36px; font-size: 24px; }
+  #mobile-menu { padding: 10px 12px; }
+  #mobile-menu a { padding: 9px 8px; font-size: 12px; border-radius: 10px; }
+  #mobile-menu .mt-3 { margin-top: 9px; }
+  #mobile-menu button, #mobile-menu .btn-gold { min-height: 38px; font-size: 12px; }
+  #app .shell { padding-left: 12px; padding-right: 12px; }
+  #app section.relative .shell { min-height: 218px; padding-top: 26px; padding-bottom: 26px; }
+  #app section.relative h1 { font-size: 29px; line-height: 1.25; }
+  #app section.relative p { margin-top: 6px; font-size: 14px; }
+  #app section.relative .btn-gold { margin-top: 16px; min-width: 0; padding: 10px 20px; font-size: 13px; }
+  #app .shell.py-8 { padding-top: 22px; padding-bottom: 22px; }
+  #app h2.mb-4 { margin-bottom: 12px; font-size: 17px; }
+  #app .grid.grid-cols-3 { gap: 8px; }
+  #app .grid.grid-cols-3 > a { min-height: 112px; gap: 7px; padding: 9px 5px; border-radius: 13px; }
+  #app .grid.grid-cols-3 > a img,
+  #app .grid.grid-cols-3 > a > span[role="img"],
+  #app .grid.grid-cols-3 > a > span:not(.text-center) { width: 46px; height: 46px; border-radius: 11px; font-size: 26px; }
+  #app .grid.grid-cols-3 > a > span.text-center { font-size: 11px; line-height: 1.35; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 { gap: 8px; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 > a { border-radius: 13px; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 > a > div:first-child { aspect-ratio: 1.15 / 1; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 > a > div:last-child { padding: 8px; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 h3 { min-height: 2.2rem; font-size: 12px; line-height: 1.4; }
+  #app .grid.grid-cols-2.md\:grid-cols-3.lg\:grid-cols-4 p { font-size: 10px; line-height: 1.45; }
+  #app .card { padding: 13px; border-radius: 15px; }
+  #app .field { min-height: 41px; padding: 9px 10px; border-radius: 10px; font-size: 13px; }
+  #app .btn, #app .btn-gold, #app .btn-navy, #app .btn-line { min-height: 40px; padding: 9px 15px; font-size: 12px; }
+  #app form[data-form="filter"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #app form[data-form="filter"] > input[name="q"],
+  #app form[data-form="filter"] > button,
+  #app form[data-form="filter"] > a { grid-column: 1 / -1; }
+  #app form[data-form="filter"] > .grid { gap: 7px; }
+  #app form[data-form="filter"] > select { min-width: 0; }
+  #bottom > div { min-height: 55px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  #bottom a { min-height: 45px; gap: 3px; }
+  #bottom a > span:first-child { font-size: 18px; }
+  #bottom a > span:last-child { font-size: 10px; }
+  #footer .shell { padding-top: 22px; padding-bottom: 22px; }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  #app section.relative .shell { min-height: 280px; }
+  #app .grid.grid-cols-3 > a { min-height: 140px; padding: 12px; }
+}
+</style>
 </head>
 <body>
 <header id="header"></header>
