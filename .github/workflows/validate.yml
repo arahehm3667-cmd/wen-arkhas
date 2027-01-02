@@ -23,6 +23,7 @@ jobs:
         run: |
           node --check app.js
           node --check scripts/generate-seo.js
+          node --check sw.js
       - name: Check required Supabase client script
         run: |
           grep -q 'supabase-js@2.57.4' index.html
