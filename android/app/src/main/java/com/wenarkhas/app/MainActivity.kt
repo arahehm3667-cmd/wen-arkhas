@@ -1,5 +1,7 @@
 package com.wenarkhas.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,179 +9,268 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
-import coil.compose.AsyncImage
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
-private val Navy = Color(0xFF102B50)
-private val Gold = Color(0xFFD9A72E)
-private val Canvas = Color(0xFFF4F6F9)
+private val Emerald = Color(0xFF073F35)
+private val Gold = Color(0xFFD8AA42)
+private val Page = Color(0xFFF5F7F5)
 private const val API = "https://nbvuucnhbnzncrzvxbgu.supabase.co"
 private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
-private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
-private data class Ad(val id:String, val title:String, val price:String, val location:String, val category:String, val image:String, val description:String)
+private data class Listing(
+    val id: String, val title: String, val description: String, val price: String,
+    val location: String, val category: String, val image: String, val phone: String,
+    val whatsapp: String, val currency: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(16,43,80)
-        window.navigationBarColor = android.graphics.Color.rgb(16,43,80)
-        setContent { MaterialTheme { MarketplaceApp() } }
+        window.statusBarColor = android.graphics.Color.rgb(7, 63, 53)
+        window.navigationBarColor = android.graphics.Color.rgb(7, 63, 53)
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Emerald, secondary = Gold, background = Page)) { WenArkhasApp() } }
     }
 }
 
 @Composable
-private fun MarketplaceApp() {
-    var ads by remember { mutableStateOf<List<Ad>>(emptyList()) }
+private fun WenArkhasApp() {
+    var listings by remember { mutableStateOf<List<Listing>>(emptyList()) }
     var categories by remember { mutableStateOf<List<String>>(emptyList()) }
-    var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("") }
-    var selectedAd by remember { mutableStateOf<Ad?>(null) }
-    var tab by remember { mutableStateOf(0) }
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Listing?>(null) }
+    var tab by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf(false) }
-    var reload by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reload) {
-        loading = true; error = false
+    LaunchedEffect(refresh) {
+        loading = true
+        error = ""
         try {
-            val result = withContext(Dispatchers.IO) { fetchAds() to fetchCategories() }
-            ads = result.first; categories = result.second
-        } catch (_: Exception) { error = true }
+            val result = withContext(Dispatchers.IO) { loadListings() to loadCategories() }
+            listings = result.first
+            categories = result.second
+        } catch (e: Exception) {
+            error = e.message ?: "تعذّر الاتصال بالخدمة"
+        }
         loading = false
     }
 
+    val shown = listings.filter {
+        (search.isBlank() || it.title.contains(search, true) || it.description.contains(search, true) || it.location.contains(search, true)) &&
+        (category.isBlank() || it.category == category)
+    }
+
     Scaffold(
-        containerColor = Canvas,
+        containerColor = Page,
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab=0; selectedAd=null }, icon={Text("⌂")}, label={Text("الرئيسية")})
-                NavigationBarItem(selected = tab == 1, onClick = { tab=1; selectedAd=null }, icon={Text("▦")}, label={Text("الإعلانات")})
-                NavigationBarItem(selected = tab == 2, onClick = { tab=2; selectedAd=null }, icon={Text("+")}, label={Text("نشر إعلان")})
-                NavigationBarItem(selected = tab == 3, onClick = { tab=3; selectedAd=null }, icon={Text("♙")}, label={Text("حسابي")})
+                NavigationBarItem(tab == 0, { tab = 0; selected = null }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
+                NavigationBarItem(tab == 1, { tab = 1; selected = null }, icon = { Icon(Icons.Default.Storefront, null) }, label = { Text("السوق") })
+                NavigationBarItem(tab == 2, { tab = 2; selected = null }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("انشر") })
+                NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })
             }
         }
-    ) { inset ->
-        Column(Modifier.fillMaxSize().padding(inset)) {
-            Row(Modifier.fillMaxWidth().background(Navy).padding(horizontal=18.dp, vertical=15.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text("وين ", color=Color.White, fontSize=26.sp, fontWeight=FontWeight.ExtraBold)
-                Text("أرخص؟", color=Gold, fontSize=26.sp, fontWeight=FontWeight.ExtraBold)
-                Spacer(Modifier.weight(1f))
-                Text("السوق السوري", color=Color.White.copy(alpha=.8f), fontSize=12.sp)
-            }
-            if (selectedAd != null) {
-                Column(Modifier.fillMaxSize().padding(18.dp)) {
-                    Text("‹ رجوع", color=Navy, fontWeight=FontWeight.Bold, modifier=Modifier.clickable { selectedAd=null }.padding(bottom=18.dp))
-                    if(selectedAd!!.image.isNotBlank()) AsyncImage(model=selectedAd!!.image, contentDescription=selectedAd!!.title, modifier=Modifier.fillMaxWidth().height(240.dp))\n                    Text(selectedAd!!.title, color=Navy, fontSize=24.sp, fontWeight=FontWeight.ExtraBold)
-                    Text(selectedAd!!.price, color=Gold, fontSize=20.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=12.dp))
-                    Text(selectedAd!!.location, color=Color.Gray, modifier=Modifier.padding(top=8.dp))
-                    Text(selectedAd!!.category, color=Navy, modifier=Modifier.padding(top=16.dp))
-                    Text("تفاصيل الإعلان والتواصل مع البائع ستظهر هنا بعد ربط شاشة التفاصيل ببيانات الإعلان.", modifier=Modifier.padding(top=14.dp))
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                Modifier.fillMaxWidth().background(Emerald).padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("وين ", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("أرخص؟", color = Gold, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Text("سوقك السوري… كل شيء بمكان واحد", color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
                 }
-            } else when(tab) {
-                0,1 -> {
-                    Column(Modifier.padding(horizontal=16.dp).padding(top=14.dp, bottom=8.dp)) {
-                        Text(if(tab==0) "كل سوريا بسوق واحد" else "تصفّح الإعلانات", color=Navy, fontSize=23.sp, fontWeight=FontWeight.ExtraBold)
-                        OutlinedTextField(query, {query=it}, modifier=Modifier.fillMaxWidth().padding(top=10.dp), singleLine=true, shape=RoundedCornerShape(14.dp), placeholder={Text("ابحث عن منتج أو خدمة")}, leadingIcon={Text("⌕", fontSize=22.sp)})
-                        if(categories.isNotEmpty()) {
-                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(7.dp), modifier=Modifier.padding(top=8.dp)) {
-                                item { FilterChip(selectedCategory.isEmpty(), {selectedCategory=""}, label={Text("الكل")}) }
-                                items(categories) { name -> FilterChip(selectedCategory==name, {selectedCategory=if(selectedCategory==name) "" else name}, label={Text(name)}) }
-                            }
+                Spacer(Modifier.weight(1f))
+                Surface(color = Color.White.copy(alpha = .12f), shape = RoundedCornerShape(50)) {
+                    Text("سوريا", color = Color.White, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), fontSize = 12.sp)
+                }
+            }
+
+            when {
+                selected != null -> ListingDetails(selected!!, onBack = { selected = null })
+                tab == 0 || tab == 1 -> {
+                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 8.dp)) {
+                        Text(if (tab == 0) "اكتشف أفضل العروض" else "تصفّح الإعلانات", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("ابحث وقارن واعثر على ما تحتاجه", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
+                        OutlinedTextField(
+                            value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                            singleLine = true, shape = RoundedCornerShape(15.dp),
+                            placeholder = { Text("شو عم تدوّر؟") }, leadingIcon = { Icon(Icons.Default.Search, null) }
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                            item { FilterChip(selected = category.isBlank(), onClick = { category = "" }, label = { Text("الكل") }) }
+                            items(categories) { name -> FilterChip(selected = category == name, onClick = { category = if (category == name) "" else name }, label = { Text(name) }) }
                         }
                     }
                     when {
-                        loading -> Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { CircularProgressIndicator(color=Gold) }
-                        error -> Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally) { Text("تعذّر تحميل الإعلانات", color=Navy); Button(onClick={reload++}, modifier=Modifier.padding(top=10.dp), colors=ButtonDefaults.buttonColors(containerColor=Navy)) { Text("إعادة المحاولة") } } }
-                        else -> {
-                            val filtered=ads.filter { (query.isBlank() || it.title.contains(query,true)) && (selectedCategory.isBlank() || it.category==selectedCategory) }
-                            LazyColumn(contentPadding=PaddingValues(horizontal=16.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                item { Text("أحدث الإعلانات", color=Navy, fontSize=18.sp, fontWeight=FontWeight.Bold) }
-                                if(filtered.isEmpty()) item { Text("لا توجد إعلانات مطابقة حالياً", color=Color.Gray, modifier=Modifier.padding(20.dp)) }
-                                items(filtered) { ad ->
-                                    Card(onClick={selectedAd=ad}, shape=RoundedCornerShape(15.dp), colors=CardDefaults.cardColors(containerColor=Color.White), modifier=Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(14.dp)) {
-                                            if(ad.image.isNotBlank()) AsyncImage(model=ad.image, contentDescription=ad.title, modifier=Modifier.fillMaxWidth().height(170.dp))\n                                            Text(ad.category.ifBlank{"إعلان"}, color=Gold, fontSize=12.sp, fontWeight=FontWeight.Bold)
-                                            Text(ad.title, color=Navy, fontSize=17.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis, modifier=Modifier.padding(top=4.dp))
-                                            Text(ad.price, color=Navy, fontWeight=FontWeight.ExtraBold, fontSize=16.sp, modifier=Modifier.padding(top=8.dp))
-                                            if(ad.location.isNotBlank()) Text("📍 "+ad.location, color=Color.Gray, fontSize=12.sp, modifier=Modifier.padding(top=4.dp))
-                                        }
-                                    }
-                                }
+                        loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+                        error.isNotBlank() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                                Text("ما قدرنا نحمّل الإعلانات", color = Emerald, fontWeight = FontWeight.Bold)
+                                Text(error, color = Color.Gray, fontSize = 12.sp)
+                                Button(onClick = { refresh++ }, modifier = Modifier.padding(top = 12.dp)) { Text("إعادة المحاولة") }
                             }
+                        }
+                        else -> LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                            item { Text("أحدث الإعلانات  ·  ${shown.size}", color = Emerald, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+                            if (shown.isEmpty()) item { EmptyState("ما في إعلانات مطابقة حالياً", "جرّب تغيير البحث أو التصنيف.") }
+                            items(shown, key = { it.id }) { listing -> ListingCard(listing) { selected = listing } }
                         }
                     }
                 }
-                2 -> InfoPage("نشر إعلان", "واجهة النشر الأصلية وربط الصور والحساب قيد التطوير. لن نعرض نموذجاً لا يحفظ بياناته.")
-                else -> InfoPage("حسابك", "سيتم ربط تسجيل الدخول وإعلاناتك والمفضلة بحسابك الحالي.")
+                tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
+                else -> EmptyState("حسابك", "تسجيل الدخول وإدارة إعلاناتك ومفضّلتك ستُربط بحساب واحد مشترك بين الموقع والتطبيق.")
             }
         }
     }
 }
 
 @Composable
-private fun InfoPage(title:String, body:String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
-        Text(title, color=Navy, fontSize=25.sp, fontWeight=FontWeight.ExtraBold)
-        Text(body, color=Color.DarkGray, modifier=Modifier.padding(top=12.dp))
-    }
-}
-
-private fun fetchRows(table: String): List<org.json.JSONObject> {
-    val req=Request.Builder().url("$API/rest/v1/$table?select=*&order=sort_order.asc&limit=500").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
-    client.newCall(req).execute().use { res ->
-        if(!res.isSuccessful) return emptyList()
-        val a=JSONArray(res.body?.string() ?: "[]")
-        return (0 until a.length()).map { a.getJSONObject(it) }
-    }
-}
-
-private fun fetchAds(): List<Ad> {
-    val req=Request.Builder().url("$API/rest/v1/listings?select=*&status=eq.active&order=created_at.desc&limit=40").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
-    val cats=fetchRows("categories").associateBy { it.optString("id") }
-    val govs=fetchRows("governorates").associateBy { it.optString("id") }
-    val districts=fetchRows("districts").associateBy { it.optString("id") }
-    val cities=fetchRows("cities").associateBy { it.optString("id") }
-    client.newCall(req).execute().use { res ->
-        if(!res.isSuccessful) error("HTTP ${res.code}")
-        val a=JSONArray(res.body?.string() ?: "[]")
-        return (0 until a.length()).map { i ->
-            val o=a.getJSONObject(i)
-            val raw=o.opt("price")?.toString()?.takeUnless { it=="null" || it.isBlank() }
-            val currency=o.optString("currency_code","SYP")
-            val price=if(o.optString("price_type")=="on_request" || raw==null) "السعر عند التواصل" else "$raw ${if(currency=="USD") "$" else "ل.س"}"
-            val category=cats[o.optString("category_id")]?.optString("name").orEmpty()
-            val governorate=govs[o.optString("governorate_id")]?.optString("name").orEmpty()
-            val district=districts[o.optString("district_id")]?.optString("name").orEmpty()
-            val city=cities[o.optString("city_id")]?.optString("name").orEmpty()
-            val location=listOf(governorate, district.ifBlank { city }).filter { it.isNotBlank() }.joinToString(" · ")
-            val images=o.optJSONArray("images")
-            Ad(o.optString("id"),o.optString("title","إعلان"),price,location,category,images?.optString(0).orEmpty(),o.optString("description"))
+private fun ListingCard(item: Listing, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (item.image.isNotBlank()) {
+                AsyncImage(model = item.image, contentDescription = item.title, modifier = Modifier.size(112.dp).background(Page, RoundedCornerShape(12.dp)))
+            } else {
+                Box(Modifier.size(112.dp).background(Page, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Storefront, null, tint = Emerald.copy(alpha = .45f), modifier = Modifier.size(34.dp)) }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(item.category.ifBlank { "إعلان" }, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(item.title, color = Emerald, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Text(item.price, color = Emerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 7.dp))
+                if (item.location.isNotBlank()) Text("📍 ${item.location}", color = Color.Gray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
 }
 
-private fun fetchCategories(): List<String> {
-    val req=Request.Builder().url("$API/rest/v1/categories?select=name&is_active=eq.true&parent_id=is.null&order=sort_order.asc&limit=40").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
-    client.newCall(req).execute().use { res ->
-        if(!res.isSuccessful) return emptyList()
-        val a=JSONArray(res.body?.string() ?: "[]")
-        return (0 until a.length()).map { a.getJSONObject(it).optString("name") }.filter { it.isNotBlank() }
+@Composable
+private fun ListingDetails(item: Listing, onBack: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp)) {
+        item { Text("‹ رجوع للسوق", color = Emerald, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onBack() }.padding(bottom = 14.dp)) }
+        item {
+            if (item.image.isNotBlank()) AsyncImage(model = item.image, contentDescription = item.title, modifier = Modifier.fillMaxWidth().height(260.dp).background(Color.White, RoundedCornerShape(16.dp)))
+            Text(item.category, color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+            Text(item.title, color = Emerald, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+            Text(item.price, color = Emerald, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
+            if (item.location.isNotBlank()) Text("📍 ${item.location}", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
+            Text("تفاصيل الإعلان", color = Emerald, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp))
+            Text(item.description.ifBlank { "لم يضف البائع وصفاً لهذا الإعلان." }, color = Color.DarkGray, modifier = Modifier.padding(top = 7.dp))
+            if (item.whatsapp.isNotBlank()) {
+                Button(onClick = { openWhatsApp(item.whatsapp, item.title) }, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text("تواصل مع البائع عبر واتساب") }
+            } else if (item.phone.isNotBlank()) {
+                OutlinedButton(onClick = { openDialer(item.phone) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("اتصال بالبائع") }
+            } else {
+                Text("لم يضف البائع رقم تواصل.", color = Color.Gray, modifier = Modifier.padding(top = 18.dp))
+            }
+        }
     }
+}
+
+@Composable
+private fun EmptyState(title: String, message: String) {
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.FavoriteBorder, null, tint = Gold, modifier = Modifier.size(42.dp))
+        Text(title, color = Emerald, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+        Text(message, color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+private fun openWhatsApp(raw: String, title: String) {
+    val digits = raw.filter { it.isDigit() }
+    val message = URLEncoder.encode("مرحباً، أنا مهتم بإعلان: $title", StandardCharsets.UTF_8.toString())
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=$message"))
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    appContext?.startActivity(intent)
+}
+
+private fun openDialer(phone: String) {
+    appContext?.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+private var appContext: android.content.Context? = null
+
+private fun request(url: String): JSONArray {
+    val req = Request.Builder().url(url).header("apikey", PUBLIC_KEY).header("Authorization", "Bearer $PUBLIC_KEY").build()
+    http.newCall(req).execute().use { response ->
+        if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
+        return JSONArray(response.body?.string() ?: "[]")
+    }
+}
+
+private fun loadListings(): List<Listing> {
+    val rows = request("$API/rest/v1/listings?select=*&status=eq.active&order=created_at.desc&limit=80")
+    val categories = loadNameMap("categories")
+    val governorates = loadNameMap("governorates")
+    val districts = loadNameMap("districts")
+    val cities = loadNameMap("cities")
+    return (0 until rows.length()).map { index ->
+        val row = rows.getJSONObject(index)
+        val rawPrice = row.opt("price")?.toString()?.takeUnless { it == "null" || it.isBlank() }
+        val currency = row.optString("currency_code", "SYP")
+        val price = if (row.optString("price_type") == "on_request" || rawPrice == null) "السعر عند التواصل" else "$rawPrice ${if (currency == "USD") "$" else "ل.س"}"
+        val imageArray = row.optJSONArray("images")
+        val image = imageArray?.optString(0).orEmpty().takeUnless { it == "null" }.orEmpty()
+        val gov = governorates[row.optString("governorate_id")].orEmpty()
+        val district = districts[row.optString("district_id")].orEmpty()
+        val city = cities[row.optString("city_id")].orEmpty()
+        Listing(
+            id = row.optString("id"), title = row.optString("title", "إعلان"),
+            description = row.optString("description"), price = price,
+            location = listOf(gov, district.ifBlank { city }).filter { it.isNotBlank() }.joinToString(" · "),
+            category = categories[row.optString("category_id")].orEmpty(), image = image,
+            phone = row.optString("contact_phone").takeUnless { it == "null" }.orEmpty(),
+            whatsapp = row.optString("whatsapp").takeUnless { it == "null" }.orEmpty(),
+            currency = currency
+        )
+    }
+}
+
+private fun loadNameMap(table: String): Map<String, String> {
+    val rows = request("$API/rest/v1/$table?select=id,name&limit=500")
+    return (0 until rows.length()).associate { i ->
+        val row = rows.getJSONObject(i)
+        row.optString("id") to row.optString("name")
+    }
+}
+
+private fun loadCategories(): List<String> {
+    val rows = request("$API/rest/v1/categories?select=name&is_active=eq.true&parent_id=is.null&order=sort_order.asc&limit=60")
+    return (0 until rows.length()).map { rows.getJSONObject(it).optString("name") }.filter { it.isNotBlank() }
 }
