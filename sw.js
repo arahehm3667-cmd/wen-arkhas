@@ -30,7 +30,7 @@ self.addEventListener("fetch", event => {
     return;
   }
   // Sitemap and robots.txt are static documents, never SPA navigation fallbacks.
-  if (url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt") {
+  if (url.pathname === "/sitemap.xml" || url.pathname === "/sitemap.txt" || url.pathname === "/robots.txt") {
     event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
       return response;
