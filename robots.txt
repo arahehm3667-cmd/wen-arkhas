@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sp-today5.com/sitemap.xml
+Sitemap: https://sp-today5.com/sitemap.txt

@@ -1,7 +1,7 @@
 "use strict";
 const CACHE = "wen-arkhas-shell-v3";
 const ASSET_CACHE = "wen-arkhas-static-assets-v1";
-const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./robots.txt"];
+const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./sitemap.txt", "./robots.txt"];
 const STATIC_HOSTS = new Set([
   "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
@@ -30,7 +30,7 @@ self.addEventListener("fetch", event => {
     return;
   }
   // Sitemap and robots.txt are static documents, never SPA navigation fallbacks.
-  if (url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt") {
+  if (url.pathname === "/sitemap.xml" || url.pathname === "/sitemap.txt" || url.pathname === "/robots.txt") {
     event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
       return response;
