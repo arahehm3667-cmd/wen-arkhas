@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val uploadStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -11,6 +12,8 @@ val uploadKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 android {
     namespace = "com.wenarkhas.app"
     compileSdk = 36
+
+    buildFeatures { compose = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
