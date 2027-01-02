@@ -24,4 +24,4 @@ jobs:
       - name: Check required Supabase client script
         run: |
           grep -q 'supabase-js@2.57.4' index.html
-          grep -Eq 'src="app\\.js([?"]|$)' index.html
+          grep -Eq 'src="app\.js([?"]|$)' index.html
