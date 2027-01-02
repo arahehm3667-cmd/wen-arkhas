@@ -63,7 +63,7 @@ private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
 private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
 private data class AuthSession(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
-private data class SelectOption(val id: String, val name: String)
+private data class SelectOption(val id: String, val name: String, val parentId: String? = null)
 
 private data class Listing(
     val id: String, val title: String, val description: String, val price: String,
@@ -87,6 +87,9 @@ private fun WenArkhasApp() {
     var categories by remember { mutableStateOf<List<String>>(emptyList()) }
     var categoryOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
     var governorateOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
+    var districtOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
+    var subdistrictOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
+    var cityOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Listing?>(null) }
@@ -115,8 +118,11 @@ private fun WenArkhasApp() {
             val result = withContext(Dispatchers.IO) { Triple(loadListings(), loadCategories(), loadPublishOptions()) }
             listings = result.first
             categories = result.second
-            categoryOptions = result.third.first
-            governorateOptions = result.third.second
+            categoryOptions = result.third.categories
+            governorateOptions = result.third.governorates
+            districtOptions = result.third.districts
+            subdistrictOptions = result.third.subdistricts
+            cityOptions = result.third.cities
         } catch (e: Exception) {
             error = e.message ?: "تعذّر الاتصال بالخدمة"
         }
@@ -200,7 +206,7 @@ private fun WenArkhasApp() {
                         }
                     }
                 }
-                tab == 2 -> PublishListingScreen(session, categoryOptions, governorateOptions, myListingsBusy, onPublish = { values, imageUris ->
+                tab == 2 -> PublishListingScreen(session, categoryOptions, governorateOptions, districtOptions, subdistrictOptions, cityOptions, myListingsBusy, onPublish = { values, imageUris ->
                     if (session != null && !myListingsBusy) scope.launch {
                         myListingsBusy = true; myListingsError = ""
                         try {
@@ -238,6 +244,9 @@ private fun PublishListingScreen(
     session: AuthSession?,
     categories: List<SelectOption>,
     governorates: List<SelectOption>,
+    districts: List<SelectOption>,
+    subdistricts: List<SelectOption>,
+    cities: List<SelectOption>,
     busy: Boolean,
     onPublish: (JSONObject, List<Uri>) -> Unit
 ) {
@@ -250,8 +259,14 @@ private fun PublishListingScreen(
     var priceType by remember { mutableStateOf("fixed") }
     var category by remember { mutableStateOf<SelectOption?>(null) }
     var governorate by remember { mutableStateOf<SelectOption?>(null) }
+    var district by remember { mutableStateOf<SelectOption?>(null) }
+    var subdistrict by remember { mutableStateOf<SelectOption?>(null) }
+    var city by remember { mutableStateOf<SelectOption?>(null) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var governorateExpanded by remember { mutableStateOf(false) }
+    var districtExpanded by remember { mutableStateOf(false) }
+    var subdistrictExpanded by remember { mutableStateOf(false) }
+    var cityExpanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var selectedImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> selectedImages = (selectedImages + uris).distinct().take(8) }
@@ -277,7 +292,28 @@ private fun PublishListingScreen(
                 Box(Modifier.padding(top = 8.dp)) {
                     OutlinedTextField(governorate?.name ?: "", {}, readOnly = true, label = { Text("المحافظة *") }, placeholder = { Text("اختر المحافظة") }, modifier = Modifier.fillMaxWidth().clickable { governorateExpanded = true })
                     DropdownMenu(expanded = governorateExpanded, onDismissRequest = { governorateExpanded = false }) {
-                        governorates.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { governorate = option; governorateExpanded = false }) }
+                        governorates.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { governorate = option; district = null; subdistrict = null; city = null; governorateExpanded = false }) }
+                    }
+                }
+                val matchingDistricts = districts.filter { it.parentId == governorate?.id }
+                val matchingCities = cities.filter { it.parentId == governorate?.id }
+                Box(Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(district?.name ?: "", {}, readOnly = true, enabled = governorate != null && matchingDistricts.isNotEmpty(), label = { Text("المنطقة / القضاء") }, placeholder = { Text("اختر المنطقة") }, modifier = Modifier.fillMaxWidth().clickable { districtExpanded = true })
+                    DropdownMenu(expanded = districtExpanded, onDismissRequest = { districtExpanded = false }) {
+                        matchingDistricts.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { district = option; subdistrict = null; districtExpanded = false }) }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp)) {
+                    val matchingSubdistricts = subdistricts.filter { it.parentId == district?.id }
+                    OutlinedTextField(subdistrict?.name ?: "", {}, readOnly = true, enabled = district != null && matchingSubdistricts.isNotEmpty(), label = { Text("الناحية") }, placeholder = { Text("اختر الناحية") }, modifier = Modifier.fillMaxWidth().clickable { subdistrictExpanded = true })
+                    DropdownMenu(expanded = subdistrictExpanded, onDismissRequest = { subdistrictExpanded = false }) {
+                        matchingSubdistricts.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { subdistrict = option; subdistrictExpanded = false }) }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(city?.name ?: "", {}, readOnly = true, enabled = governorate != null && matchingCities.isNotEmpty(), label = { Text("المدينة / البلدة") }, placeholder = { Text("اختر المدينة أو البلدة") }, modifier = Modifier.fillMaxWidth().clickable { cityExpanded = true })
+                    DropdownMenu(expanded = cityExpanded, onDismissRequest = { cityExpanded = false }) {
+                        matchingCities.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { city = option; cityExpanded = false }) }
                     }
                 }
             }
@@ -321,6 +357,9 @@ private fun PublishListingScreen(
                                     .put("description", description.trim())
                                     .put("category_id", category!!.id)
                                     .put("governorate_id", governorate!!.id)
+                                    .put("district_id", district?.id?.let { it } ?: JSONObject.NULL)
+                                    .put("subdistrict_id", subdistrict?.id?.let { it } ?: JSONObject.NULL)
+                                    .put("city_id", city?.id?.let { it } ?: JSONObject.NULL)
                                     .put("price_type", priceType)
                                     .put("price", if (priceType == "fixed") parsed else JSONObject.NULL)
                                     .put("currency_code", currency)
@@ -343,12 +382,24 @@ private fun PublishListingScreen(
     }
 }
 
-private fun loadPublishOptions(): Pair<List<SelectOption>, List<SelectOption>> {
-    val categoryRows = request("$API/rest/v1/categories?select=id,name&is_active=eq.true&parent_id=is.null&order=sort_order.asc&limit=100")
-    val governorateRows = request("$API/rest/v1/governorates?select=id,name&is_active=eq.true&order=sort_order.asc&limit=100")
-    val cats = (0 until categoryRows.length()).map { categoryRows.getJSONObject(it).let { row -> SelectOption(row.optString("id"), row.optString("name")) } }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
-    val govs = (0 until governorateRows.length()).map { governorateRows.getJSONObject(it).let { row -> SelectOption(row.optString("id"), row.optString("name")) } }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
-    return cats to govs
+private data class PublishOptions(val categories: List<SelectOption>, val governorates: List<SelectOption>, val districts: List<SelectOption>, val subdistricts: List<SelectOption>, val cities: List<SelectOption>)
+
+private fun loadPublishOptions(): PublishOptions {
+    fun options(table: String, parentColumn: String? = null): List<SelectOption> {
+        val fields = if (parentColumn == null) "id,name" else "id,name,$parentColumn"
+        val rows = request("$API/rest/v1/$table?select=$fields&is_active=eq.true&order=sort_order.asc&limit=1500")
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            SelectOption(row.optString("id"), row.optString("name"), if (parentColumn == null) null else row.optString(parentColumn))
+        }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+    }
+    return PublishOptions(
+        categories = options("categories").filter { true },
+        governorates = options("governorates"),
+        districts = options("districts", "governorate_id"),
+        subdistricts = options("subdistricts", "district_id"),
+        cities = options("cities", "governorate_id")
+    )
 }
 
 private fun publishListing(session: AuthSession, values: JSONObject, imageUris: List<Uri>, context: Context) {
