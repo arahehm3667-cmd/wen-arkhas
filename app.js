@@ -224,15 +224,19 @@ function chrome(route) {
 function card(l, r) {
   const name = (arr, id) => (arr.find((x) => x.id === id) || {}).name || "";
   const img = safeImg((l.images || [])[0]);
-  return `<a href="#/listing/${encodeURIComponent(l.id)}" class="block overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-gold hover:shadow-lg">
-    <div class="relative aspect-[4/3] bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" width="640" height="480" loading="lazy" decoding="async" fetchpriority="low" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
-    ${l.is_featured ? `<span class="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 text-[11px] font-extrabold">مميز</span>` : ""}</div>
-    <div class="space-y-1 p-3">
-      <p class="truncate text-[11px] text-muted">${esc(name(r.cats, l.category_id))}</p>
-      <h3 class="line-clamp-2 min-h-[2.5rem] text-sm font-bold">${esc(l.title)}</h3>
-      <p class="font-extrabold">${esc(price(l))}</p>
-      <p class="truncate text-[11px] text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · "))}</p>
-      <p class="border-t border-line pt-1 text-[11px] text-muted">آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
+  const category = name(r.cats, l.category_id);
+  const locationName = [name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · ");
+  const priceHint = l.price_type === "negotiable" ? "قابل للتفاوض" : l.price_type === "on_request" ? "السعر عند التواصل" : "";
+  return `<a href="#/listing/${encodeURIComponent(l.id)}" class="group block min-w-0 overflow-hidden rounded-2xl border border-line bg-white transition hover:-translate-y-0.5 hover:border-gold hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-gold focus:ring-offset-2">
+    <div class="relative aspect-[4/3] overflow-hidden bg-surface">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" width="640" height="480" loading="lazy" decoding="async" fetchpriority="low" class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}
+    <div class="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/25 to-transparent"></div>
+    ${l.is_featured ? `<span class="absolute right-2 top-2 rounded-full bg-gold px-2.5 py-1 text-[11px] font-extrabold text-navy shadow-sm">إعلان مميز</span>` : ""}</div>
+    <div class="space-y-2 p-3">
+      ${category ? `<p class="truncate text-[11px] font-bold text-muted">${esc(category)}</p>` : ""}
+      <h3 class="line-clamp-2 min-h-[2.6rem] text-sm font-bold leading-5">${esc(l.title)}</h3>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1"><p class="text-base font-extrabold text-gold-dark">${esc(price(l))}</p>${priceHint ? `<span class="text-[10px] font-semibold text-muted">${priceHint}</span>` : ""}</div>
+      <p class="flex min-h-4 items-center gap-1 truncate text-[11px] text-muted"><span aria-hidden="true">📍</span><span class="truncate">${esc(locationName || "الموقع غير محدد")}</span></p>
+      <p class="border-t border-line pt-2 text-[10px] text-muted">نُشر: ${esc(date(l.created_date))}</p>
     </div></a>`;
 }
 const grid = (items, r) => `<div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">${items.map((l) => card(l, r)).join("")}</div>`;
