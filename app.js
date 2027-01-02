@@ -194,7 +194,7 @@ function chrome(route) {
     </div>
     <div id="mobile-menu" class="hidden border-t border-line bg-white px-4 py-3 lg:hidden">
       <div class="grid grid-cols-2 gap-2">${links.map(([h,t]) => `<a href="${h}" class="rounded-xl bg-surface px-4 py-3 text-center text-sm font-bold text-navy">${t}</a>`).join("")}</div>
-      <div class="mt-3 grid grid-cols-2 gap-2">${account}<button type="button" data-act="install" class="btn-navy !px-3 !py-2">تثبيت التطبيق</button></div>
+      <div class="mt-3 grid grid-cols-2 gap-2">${account}<button type="button" data-act="install" class="btn-navy !px-3 !py-2">تثبيت التطبيق</button><a href="https://github.com/arahehm3667-cmd/wen-arkhas/releases/latest/download/app-debug.apk" class="btn-gold !px-3 !py-2 text-center" target="_blank" rel="noopener">تحميل APK للأندرويد</a></div>
     </div>
     <div class="hidden bg-navy lg:block"><nav class="shell flex gap-1 overflow-x-auto py-2">${links.map(([h, t]) =>
       `<a href="${h}" class="whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-bold ${route === h.slice(2) ? "bg-white/10 text-gold" : "text-white/85"}">${t}</a>`).join("")}</nav></div>
