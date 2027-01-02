@@ -190,7 +190,7 @@ async function home() {
   <section class="shell py-8">${title("أقسام الموقع")}
     <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.slice(0, 8).map((c) => `
       <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-gold">
-        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-2xl font-extrabold text-white">${esc(String(c.name).charAt(0))}</span>`}
+        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span role="img" aria-label="${esc(c.name)}" class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-[42px] leading-none text-white shadow-inner">${/سيارات|مركبات/.test(c.name) ? "🚗" : /عقار|منازل|بيوت/.test(c.name) ? "🏠" : /أزياء|ملابس|ألبسة/.test(c.name) ? "👕" : /أثاث|مفروشات/.test(c.name) ? "🛋️" : /موبايل|هاتف|إلكترون/.test(c.name) ? "📱" : /أجهزة منزلية/.test(c.name) ? "🧺" : /معدات|أدوات/.test(c.name) ? "🛠️" : /طعام|غذاء|مواد غذائية/.test(c.name) ? "🥫" : /خدمات/.test(c.name) ? "🧰" : "🛍️"}</span>`}
         <span class="text-center text-sm font-bold">${esc(c.name)}</span></a>`).join("")}
       <a href="#/listings" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 text-navy hover:border-gold">
         <span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-3xl font-extrabold text-white">•••</span>
