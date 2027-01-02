@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import coil.compose.AsyncImage
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +33,7 @@ private const val API = "https://nbvuucnhbnzncrzvxbgu.supabase.co"
 private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
 private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
-private data class Ad(val id:String, val title:String, val price:String, val location:String, val category:String, val image:String)
+private data class Ad(val id:String, val title:String, val price:String, val location:String, val category:String, val image:String, val description:String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +86,7 @@ private fun MarketplaceApp() {
             if (selectedAd != null) {
                 Column(Modifier.fillMaxSize().padding(18.dp)) {
                     Text("‹ رجوع", color=Navy, fontWeight=FontWeight.Bold, modifier=Modifier.clickable { selectedAd=null }.padding(bottom=18.dp))
-                    Text(selectedAd!!.title, color=Navy, fontSize=24.sp, fontWeight=FontWeight.ExtraBold)
+                    if(selectedAd!!.image.isNotBlank()) AsyncImage(model=selectedAd!!.image, contentDescription=selectedAd!!.title, modifier=Modifier.fillMaxWidth().height(240.dp))\n                    Text(selectedAd!!.title, color=Navy, fontSize=24.sp, fontWeight=FontWeight.ExtraBold)
                     Text(selectedAd!!.price, color=Gold, fontSize=20.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=12.dp))
                     Text(selectedAd!!.location, color=Color.Gray, modifier=Modifier.padding(top=8.dp))
                     Text(selectedAd!!.category, color=Navy, modifier=Modifier.padding(top=16.dp))
@@ -114,7 +115,7 @@ private fun MarketplaceApp() {
                                 items(filtered) { ad ->
                                     Card(onClick={selectedAd=ad}, shape=RoundedCornerShape(15.dp), colors=CardDefaults.cardColors(containerColor=Color.White), modifier=Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(14.dp)) {
-                                            Text(ad.category.ifBlank{"إعلان"}, color=Gold, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                                            if(ad.image.isNotBlank()) AsyncImage(model=ad.image, contentDescription=ad.title, modifier=Modifier.fillMaxWidth().height(170.dp))\n                                            Text(ad.category.ifBlank{"إعلان"}, color=Gold, fontSize=12.sp, fontWeight=FontWeight.Bold)
                                             Text(ad.title, color=Navy, fontSize=17.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis, modifier=Modifier.padding(top=4.dp))
                                             Text(ad.price, color=Navy, fontWeight=FontWeight.ExtraBold, fontSize=16.sp, modifier=Modifier.padding(top=8.dp))
                                             if(ad.location.isNotBlank()) Text("📍 "+ad.location, color=Color.Gray, fontSize=12.sp, modifier=Modifier.padding(top=4.dp))
@@ -140,8 +141,21 @@ private fun InfoPage(title:String, body:String) {
     }
 }
 
+private fun fetchRows(table: String): List<org.json.JSONObject> {
+    val req=Request.Builder().url("$API/rest/v1/$table?select=*&order=sort_order.asc&limit=500").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
+    client.newCall(req).execute().use { res ->
+        if(!res.isSuccessful) return emptyList()
+        val a=JSONArray(res.body?.string() ?: "[]")
+        return (0 until a.length()).map { a.getJSONObject(it) }
+    }
+}
+
 private fun fetchAds(): List<Ad> {
     val req=Request.Builder().url("$API/rest/v1/listings?select=*&status=eq.active&order=created_at.desc&limit=40").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
+    val cats=fetchRows("categories").associateBy { it.optString("id") }
+    val govs=fetchRows("governorates").associateBy { it.optString("id") }
+    val districts=fetchRows("districts").associateBy { it.optString("id") }
+    val cities=fetchRows("cities").associateBy { it.optString("id") }
     client.newCall(req).execute().use { res ->
         if(!res.isSuccessful) error("HTTP ${res.code}")
         val a=JSONArray(res.body?.string() ?: "[]")
@@ -150,8 +164,13 @@ private fun fetchAds(): List<Ad> {
             val raw=o.opt("price")?.toString()?.takeUnless { it=="null" || it.isBlank() }
             val currency=o.optString("currency_code","SYP")
             val price=if(o.optString("price_type")=="on_request" || raw==null) "السعر عند التواصل" else "$raw ${if(currency=="USD") "$" else "ل.س"}"
-            val location=listOf("governorate_name","city_name","district_name").map { o.optString(it) }.filter { it.isNotBlank() && it!="null" }.joinToString(" · ")
-            Ad(o.optString("id"),o.optString("title","إعلان"),price,location,o.optString("category_name"),o.optJSONArray("images")?.optString(0).orEmpty())
+            val category=cats[o.optString("category_id")]?.optString("name").orEmpty()
+            val governorate=govs[o.optString("governorate_id")]?.optString("name").orEmpty()
+            val district=districts[o.optString("district_id")]?.optString("name").orEmpty()
+            val city=cities[o.optString("city_id")]?.optString("name").orEmpty()
+            val location=listOf(governorate, district.ifBlank { city }).filter { it.isNotBlank() }.joinToString(" · ")
+            val images=o.optJSONArray("images")
+            Ad(o.optString("id"),o.optString("title","إعلان"),price,location,category,images?.optString(0).orEmpty(),o.optString("description"))
         }
     }
 }
