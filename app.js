@@ -13,6 +13,8 @@ const price = (l) => l.price_type === "on_request" || l.price == null || l.price
 const date = (v) => { const d = new Date(v); return !v || isNaN(d) ? "" : d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
 
 let user = null, refsPromise = null, seq = 0, recoveryMode = false;
+const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+const lowDataMode = !!(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || ""));
 
 function toast(msg) {
   const t = $("#toast");
@@ -177,11 +179,11 @@ const options = (arr, value, label, first) => `<option value="">${first}</option
 
 /* ---------- pages ---------- */
 async function home() {
-  const [r, items] = await Promise.all([refs(), list("Listing", { q: { status: "active" }, sort: "-created_date", limit: 100 })]);
+  const [r, items] = await Promise.all([refs(), list("Listing", { q: { status: "active" }, sort: "-created_date", limit: 24 })]);
   const featured = items.filter((l) => l.is_featured).slice(0, 8);
   return { html: `
   <section class="relative bg-navy">
-    <img src="${HERO}" alt="قلعة حلب" class="absolute inset-0 h-full w-full object-cover">
+    ${lowDataMode ? "" : `<img src="${HERO}" alt="قلعة حلب" fetchpriority="low" decoding="async" class="absolute inset-0 h-full w-full object-cover">`}
     <div class="absolute inset-0 bg-gradient-to-b from-navy-deep/80 via-navy/60 to-navy-deep/90"></div>
     <div class="shell relative flex min-h-[340px] flex-col items-center justify-center py-10 text-center">
       <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
@@ -192,7 +194,7 @@ async function home() {
   <section class="shell py-8">${title("أقسام الموقع")}
     <div class="grid grid-cols-3 gap-3 lg:grid-cols-8">${r.cats.slice(0, 8).map((c) => `
       <a href="#/listings?category=${encodeURIComponent(c.slug)}" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-gold">
-        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span role="img" aria-label="${esc(c.name)}" class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-[42px] leading-none text-white shadow-inner">${/سيارات|مركبات/.test(c.name) ? "🚗" : /عقار|منازل|بيوت/.test(c.name) ? "🏠" : /أزياء|ملابس|ألبسة/.test(c.name) ? "👕" : /أثاث|مفروشات/.test(c.name) ? "🛋️" : /موبايل|هاتف|إلكترون/.test(c.name) ? "📱" : /أجهزة منزلية/.test(c.name) ? "🧺" : /معدات|أدوات/.test(c.name) ? "🛠️" : /طعام|غذاء|مواد غذائية/.test(c.name) ? "🥫" : /خدمات/.test(c.name) ? "🧰" : "🛍️"}</span>`}
+        ${safeImg(c.image_url) ? `<img src="${esc(c.image_url)}" alt="${esc(c.name)}" loading="lazy" decoding="async" class="h-20 w-20 rounded-2xl border border-line bg-white object-contain p-1">` : `<span role="img" aria-label="${esc(c.name)}" class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-[42px] leading-none text-white shadow-inner">${/سيارات|مركبات/.test(c.name) ? "🚗" : /عقار|منازل|بيوت/.test(c.name) ? "🏠" : /أزياء|ملابس|ألبسة/.test(c.name) ? "👕" : /أثاث|مفروشات/.test(c.name) ? "🛋️" : /موبايل|هاتف|إلكترون/.test(c.name) ? "📱" : /أجهزة منزلية/.test(c.name) ? "🧺" : /معدات|أدوات/.test(c.name) ? "🛠️" : /طعام|غذاء|مواد غذائية/.test(c.name) ? "🥫" : /خدمات/.test(c.name) ? "🧰" : "🛍️"}</span>`}
         <span class="text-center text-sm font-bold">${esc(c.name)}</span></a>`).join("")}
       <a href="#/listings" class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-4 text-navy hover:border-gold">
         <span class="flex h-20 w-20 items-center justify-center rounded-2xl bg-navy text-3xl font-extrabold text-white">•••</span>
