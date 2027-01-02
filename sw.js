@@ -1,7 +1,7 @@
 "use strict";
 const CACHE = "wen-arkhas-shell-v3";
 const ASSET_CACHE = "wen-arkhas-static-assets-v1";
-const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./robots.txt"];
+const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./sitemap.txt", "./robots.txt"];
 const STATIC_HOSTS = new Set([
   "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
