@@ -1,7 +1,7 @@
 "use strict";
-const CACHE = "wen-arkhas-shell-v3";
+const CACHE = "wen-arkhas-shell-v4";
 const ASSET_CACHE = "wen-arkhas-static-assets-v1";
-const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./sitemap.txt", "./robots.txt"];
+const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./sitemap.txt", "./robots.txt", "./about/", "./privacy-policy/", "./contact/"];
 const STATIC_HOSTS = new Set([
   "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
@@ -45,9 +45,9 @@ self.addEventListener("fetch", event => {
   }
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).then(response => {
-      if (response.ok) caches.open(CACHE).then(cache => cache.put("./index.html", response.clone()));
+      if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
       return response;
-    }).catch(() => caches.match("./index.html").then(cached => cached || caches.match("./"))));
+    }).catch(() => caches.match(request).then(cached => cached || caches.match("./index.html").then(home => home || caches.match("./")))));
     return;
   }
   if (/\/(app\.js|config\.js|sw-register\.js|index\.html)$/.test(url.pathname) || url.pathname.endsWith("/")) {
