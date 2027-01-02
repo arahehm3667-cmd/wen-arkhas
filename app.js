@@ -87,7 +87,7 @@ function mapPayload(kind,body) {
     delete p.currency; delete p.category_slug; delete p.seller_name;
     if(p.price_type==="on_request") p.price=null;
     if(p.price_type!=="on_request" && p.price_syp==null && p.currency_code==="SYP") p.price_syp=p.price;
-    delete p.status;
+    // Keep the requested status: new listings are published as active immediately.
   }
   if(kind==="Favorite") { p.user_id=user.id; delete p.created_by_id; }
   delete p.created_by_id; delete p.created_date;
