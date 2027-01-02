@@ -431,7 +431,7 @@ function auth() {
           finally{resetBtn.disabled=false;}
           return;
         }
-        if(mode==="register"){form.innerHTML=fields();form.dataset.mode="register";}
+        if(mode==="register"){form.innerHTML=fields();form.dataset.authMode="register";}
         else {location.hash="#/login";render();}
       };
       form.onsubmit=async e=>{
@@ -439,7 +439,7 @@ function auth() {
         const v=Object.fromEntries(new FormData(form));
         const email=String(v.email||"").trim().toLowerCase();
         const password=String(v.password||"");
-        const registering=form.dataset.mode==="register";
+        const registering=form.dataset.authMode==="register";
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return toast("اكتب بريداً إلكترونياً صحيحاً");
         if(password.length<8)return toast("كلمة المرور يجب ألا تقل عن 8 أحرف");
         if(registering&&String(v.full_name||"").trim().length<2)return toast("اكتب اسمك الكامل");
