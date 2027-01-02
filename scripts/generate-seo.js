@@ -51,7 +51,8 @@ function write(rel,content){const file=path.join(ROOT,rel,"index.html");fs.mkdir
   write("listing/"+x.id,htmlPage(x.title+" | "+(c?.name||"إعلانات")+" | وين أرخص؟",desc,canonical,body,img));
   urls.push({loc:canonical,date:String(x.updated_at||x.created_at||"").slice(0,10)||new Date().toISOString().slice(0,10)});
  }
- const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(x=>'  <url><loc>'+esc(x.loc)+'</loc><lastmod>'+esc(x.date)+'</lastmod></url>').join("\n")+'\n</urlset>\n';
+  const uniqueUrls=[...new Map(urls.filter(x=>/^https:\/\//i.test(x.loc)).map(x=>[x.loc,x])).values()];
+  const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+uniqueUrls.map(x=>'  <url>\n    <loc>'+esc(x.loc)+'</loc>\n    <lastmod>'+esc(/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:new Date().toISOString().slice(0,10))+'</lastmod>\n  </url>').join("\n")+'\n</urlset>\n';
  fs.writeFileSync(path.join(ROOT,"sitemap.xml"),xml,"utf8");
  console.log("Generated "+top.length+" category pages, "+govs.length+" governorate pages, "+ads.length+" active listing pages; sitemap URLs: "+urls.length);
 })().catch(e=>{console.error(e);process.exit(1);});
