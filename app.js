@@ -402,20 +402,20 @@ function auth() {
   };
   return {
     html: `<div class="shell max-w-md py-8"><form data-form="auth" class="card space-y-4">
-      <h1 class="text-xl font-extrabold">تسجيل الدخول</h1>
+      <h1 class="text-xl font-extrabold">أهلاً بك في وين أرخص؟</h1><p class="text-sm text-muted">سجّل دخولك وتابع البيع والشراء بسهولة.</p>
       <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required autocomplete="email" dir="ltr" class="field"></label>
       <label class="block"><span class="lbl">كلمة المرور</span><input name="password" type="password" required minlength="8" autocomplete="current-password" dir="ltr" class="field"></label>
-      <button class="btn-gold w-full">دخول</button>
-      <button type="button" data-mode="register" class="btn-line w-full">إنشاء حساب جديد</button>
+      <button class="btn-gold w-full">تسجيل الدخول</button>
+      <button type="button" data-mode="register" class="btn-line w-full">ليس لديك حساب؟ إنشاء حساب جديد</button>
       <button type="button" data-mode="reset" class="w-full text-xs font-bold text-muted underline">نسيت كلمة المرور؟</button>
     </form></div>`,
     after() {
       const form=$('[data-form="auth"]');
-      const fields=()=>`<h1 class="text-xl font-extrabold">إنشاء حساب</h1>
+      const fields=()=>`<h1 class="text-xl font-extrabold">أهلاً بك في وين أرخص؟</h1><p class="text-sm text-muted">انضم إلينا وابدأ البيع والشراء بسهولة.</p>
         <label class="block"><span class="lbl">الاسم الكامل</span><input name="full_name" required maxlength="100" class="field"></label>
         <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required dir="ltr" class="field"></label>
         <label class="block"><span class="lbl">كلمة المرور (8 أحرف على الأقل)</span><input name="password" type="password" required minlength="8" dir="ltr" class="field"></label>
-        <button class="btn-gold w-full">إنشاء الحساب</button><button type="button" data-mode="login" class="btn-line w-full">لدي حساب</button>`;
+        <button class="btn-gold w-full">إنشاء حساب جديد</button><button type="button" data-mode="login" class="btn-line w-full">لديك حساب؟ تسجيل الدخول</button>`;
       form.onclick=async e=>{
         const mode=e.target.closest("[data-mode]")?.dataset.mode; if(!mode)return;
         if(mode==="reset"){
@@ -466,7 +466,7 @@ function auth() {
             location.hash="#/";
           }
         }catch(err){toast(authErrorMessage(err));}
-        finally{if(btn){btn.disabled=false;btn.textContent=registering?"إنشاء الحساب":"دخول";}}
+        finally{if(btn){btn.disabled=false;btn.textContent=registering?"إنشاء حساب جديد":"تسجيل الدخول";}}
       };
     }
   };
