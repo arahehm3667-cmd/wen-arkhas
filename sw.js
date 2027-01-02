@@ -1,7 +1,7 @@
 "use strict";
-const CACHE = "wen-arkhas-shell-v2";
+const CACHE = "wen-arkhas-shell-v3";
 const ASSET_CACHE = "wen-arkhas-static-assets-v1";
-const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll"];
+const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./robots.txt"];
 const STATIC_HOSTS = new Set([
   "cdn.tailwindcss.com",
   "cdn.jsdelivr.net",
@@ -27,6 +27,20 @@ self.addEventListener("fetch", event => {
       if (response.ok || response.type === "opaque") await cache.put(request, response.clone());
       return response;
     }).catch(() => new Response("", { status: 504, statusText: "Offline asset unavailable" })));
+    return;
+  }
+  // Sitemap and robots.txt are static documents, never SPA navigation fallbacks.
+  if (url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt") {
+    event.respondWith(fetch(request).then(response => {
+      if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
+      return response;
+    }).catch(async () => {
+      const cached = await caches.match(request);
+      return cached || new Response("Static document temporarily unavailable", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }));
     return;
   }
   if (request.mode === "navigate") {
