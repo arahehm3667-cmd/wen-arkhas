@@ -390,11 +390,11 @@ private fun loadPublishOptions(): PublishOptions {
         val rows = request("$API/rest/v1/$table?select=$fields&is_active=eq.true&order=sort_order.asc&limit=1500")
         return (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
-            SelectOption(row.optString("id"), row.optString("name"), if (parentColumn == null) null else row.optString(parentColumn))
+            SelectOption(row.optString("id"), row.optString("name"), if (parentColumn == null || row.isNull(parentColumn)) null else row.optString(parentColumn))
         }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
     }
     return PublishOptions(
-        categories = options("categories").filter { option -> option.parentId == null },
+        categories = options("categories", "parent_id").filter { option -> option.parentId == null },
         governorates = options("governorates"),
         districts = options("districts", "governorate_id"),
         subdistricts = options("subdistricts", "district_id"),
