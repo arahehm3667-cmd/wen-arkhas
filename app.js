@@ -416,7 +416,7 @@ function auth() {
         const email=String(v.email||"").trim().toLowerCase();
         const password=String(v.password||"");
         const fullName=String(v.full_name||"").trim();
-        if(!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return toast("اكتب بريداً إلكترونياً صحيحاً");
+        if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast("اكتب بريداً إلكترونياً صحيحاً");
         if(password.length<8) return toast("كلمة المرور يجب ألا تقل عن 8 أحرف");
         if(registering && fullName.length<2) return toast("اكتب اسمك الكامل");
         const btn=e.submitter || form.querySelector('button[type="submit"],button:not([type])');
