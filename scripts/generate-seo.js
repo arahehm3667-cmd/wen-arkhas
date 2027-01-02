@@ -137,7 +137,7 @@ function write(rel,content){const file=path.join(ROOT,rel,"index.html");fs.mkdir
      finally{button.disabled=false;button.textContent="إرسال الرسالة";}
     });
    })();
-   </script>`;
+   </script>`
   }
  ];
  for(const page of legalPages){
