@@ -1,6 +1,14 @@
 package com.wenarkhas.app
 
 import android.content.Intent
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -35,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -47,6 +57,8 @@ private val Page = Color(0xFFF5F7F5)
 private const val API = "https://nbvuucnhbnzncrzvxbgu.supabase.co"
 private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
 private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+
+private data class AuthSession(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
 
 private data class Listing(
     val id: String, val title: String, val description: String, val price: String,
@@ -75,6 +87,8 @@ private fun WenArkhasApp() {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var session by remember { mutableStateOf(loadSession(context)) }
 
     LaunchedEffect(refresh) {
         loading = true
@@ -156,10 +170,102 @@ private fun WenArkhasApp() {
                     }
                 }
                 tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
-                else -> EmptyState("حسابك", "تسجيل الدخول وإدارة إعلاناتك ومفضّلتك ستُربط بحساب واحد مشترك بين الموقع والتطبيق.")
+                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null })
             }
         }
     }
+}
+
+
+@Composable
+private fun AccountScreen(session: AuthSession?, onSession: (AuthSession) -> Unit, onSignOut: () -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var createAccount by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("حسابك في وين أرخص؟", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        if (session != null) {
+            Text("تم تسجيل الدخول", color = Emerald, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
+            Text(session.email, color = Color.Gray, modifier = Modifier.padding(8.dp))
+            OutlinedButton(onClick = onSignOut) { Text("تسجيل الخروج") }
+        } else {
+            Text("استخدم حسابك نفسه على الموقع والتطبيق", color = Color.Gray, modifier = Modifier.padding(vertical = 10.dp))
+            if (createAccount) OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("الاسم الكامل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("كلمة المرور") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            Button(enabled = !busy && email.contains("@") && password.length >= 6 && (!createAccount || fullName.isNotBlank()), onClick = {
+                busy = true; message = ""
+                scope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) { authenticate(email.trim(), password, createAccount, fullName.trim()) }
+                        val ctx = appContext ?: throw IllegalStateException("تعذّر الوصول إلى تخزين الجلسة.")
+                        saveSession(ctx, result)
+                        onSession(result)
+                        message = if (createAccount) "تم إنشاء الحساب. إذا كان تأكيد البريد مفعّلاً، أكّد بريدك ثم سجّل الدخول." else "تم تسجيل الدخول بنجاح."
+                    } catch (e: Exception) { message = e.message ?: "تعذّر تسجيل الدخول." }
+                    busy = false
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+                if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (createAccount) "إنشاء حساب" else "تسجيل الدخول")
+            }
+            TextButton(onClick = { createAccount = !createAccount; message = "" }) { Text(if (createAccount) "لديك حساب؟ سجّل الدخول" else "ليس لديك حساب؟ أنشئ حساباً") }
+            if (message.isNotBlank()) Text(message, color = if (message.contains("نجاح") || message.contains("تم إنشاء")) Emerald else Color(0xFFB3261E), modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+private fun authenticate(email: String, password: String, signup: Boolean, fullName: String): AuthSession {
+    val endpoint = if (signup) "$API/auth/v1/signup" else "$API/auth/v1/token?grant_type=password"
+    val body = JSONObject().put("email", email).put("password", password)
+    if (signup) body.put("data", JSONObject().put("full_name", fullName))
+    val req = Request.Builder().url(endpoint).header("apikey", PUBLIC_KEY).header("Content-Type", "application/json").post(body.toString().toRequestBody("application/json".toMediaType())).build()
+    http.newCall(req).execute().use { response ->
+        val raw = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            val detail = try { JSONObject(raw).optString("msg").ifBlank { JSONObject(raw).optString("message") } } catch (_: Exception) { "" }
+            throw IllegalStateException(detail.ifBlank { "تعذّر إتمام الطلب (" + response.code + ")." })
+        }
+        val obj = JSONObject(raw)
+        val user = obj.optJSONObject("user") ?: throw IllegalStateException("تم إنشاء الحساب. تحقق من بريدك الإلكتروني ثم سجّل الدخول.")
+        val access = obj.optString("access_token")
+        if (access.isBlank()) throw IllegalStateException("لم تُرجع الخدمة جلسة دخول. قد يحتاج الحساب إلى تأكيد البريد.")
+        return AuthSession(access, obj.optString("refresh_token"), user.optString("id"), email)
+    }
+}
+
+private fun sessionKey(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = store.getKey("wenarkhas_session_key", null) as? SecretKey
+    if (existing != null) return existing
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(KeyGenParameterSpec.Builder("wenarkhas_session_key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
+    return generator.generateKey()
+}
+
+private fun saveSession(context: Context, session: AuthSession) {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, sessionKey())
+    val payload = JSONObject().put("access", session.accessToken).put("refresh", session.refreshToken).put("id", session.userId).put("email", session.email).toString().toByteArray(Charsets.UTF_8)
+    val encrypted = cipher.doFinal(payload)
+    context.getSharedPreferences("secure_session", Context.MODE_PRIVATE).edit().putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+}
+
+private fun loadSession(context: Context): AuthSession? = try {
+    val prefs = context.getSharedPreferences("secure_session", Context.MODE_PRIVATE)
+    val iv = Base64.decode(prefs.getString("iv", null), Base64.NO_WRAP)
+    val data = Base64.decode(prefs.getString("data", null), Base64.NO_WRAP)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, sessionKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+    val obj = JSONObject(String(cipher.doFinal(data), Charsets.UTF_8))
+    AuthSession(obj.getString("access"), obj.optString("refresh"), obj.getString("id"), obj.getString("email"))
+} catch (_: Exception) { null }
+
+private fun clearSession(context: Context) {
+    context.getSharedPreferences("secure_session", Context.MODE_PRIVATE).edit().clear().apply()
 }
 
 @Composable
