@@ -256,6 +256,8 @@ async function home() {
       <h1 class="text-4xl font-extrabold text-white lg:text-6xl">وين <span class="text-gold">أرخص؟</span></h1>
       <p class="mt-2 text-lg text-white">كل سوريا بسوق واحد</p>
       <a href="#/listings" class="btn-gold mt-6 min-w-56 !px-8 !py-4 text-base">ابدأ البحث الآن <span aria-hidden="true">⌕</span></a>
+      <a href="https://github.com/arahehm3667-cmd/wen-arkhas/releases/download/android-latest/app-debug.apk" class="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-white/60 px-6 py-3 text-sm font-extrabold text-white hover:bg-white/10" download>تحميل تطبيق Android <span class="mr-2" aria-hidden="true">↓</span></a>
+      <p class="mt-2 text-xs text-white/80">متوفر حالياً لهواتف Android</p>
     </div>
   </section>
   <section class="shell py-8">${title("أقسام الموقع")}
