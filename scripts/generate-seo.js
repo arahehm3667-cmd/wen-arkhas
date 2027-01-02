@@ -105,12 +105,39 @@ function write(rel,content){const file=path.join(ROOT,rel,"index.html");fs.mkdir
    path:"contact",title:"اتصل بنا | وين أرخص؟",
    description:"طرق التواصل عبر إعلانات وين أرخص؟ ومعلومات مهمة عند التواصل مع أصحاب الإعلانات أو الاستفسار عن الموقع.",
    canonical:SITE+"/contact/",
-   body:`<p class="crumb"><a href="${SITE}/">الرئيسية</a> ← اتصل بنا</p><section class="hero"><h1>اتصل بنا</h1><p>نساعدك في الوصول إلى صاحب الإعلان بالطريقة المتاحة داخل الموقع.</p></section><article class="legal">
-    <h2>التواصل بخصوص إعلان</h2><p>إذا كان لديك سؤال عن منتج أو خدمة معروضة، افتح صفحة الإعلان واستخدم رقم الهاتف أو زر واتساب إذا كان صاحب الإعلان قد أتاح وسيلة التواصل. تفاصيل المنتج والتوفر والسعر النهائي يتم تأكيدها مباشرة مع المعلن.</p>
-    <h2>إذا لم تظهر وسيلة تواصل</h2><p>قد يكون صاحب الإعلان اختار عدم إظهار رقم الهاتف أو لم يضف وسيلة واتساب. في هذه الحالة قد لا تتوفر وسيلة اتصال مباشرة من خلال الإعلان.</p>
-    <h2>التواصل مع إدارة الموقع</h2><p class="notice">لا يوجد حالياً بريد دعم أو رقم هاتف موحد منشور لإدارة موقع وين أرخص؟. لن نعرض بيانات اتصال غير مؤكدة. ستُحدّث هذه الصفحة عند اعتماد قناة تواصل رسمية.</p>
-    <h2>تنبيه أمني</h2><p>لا تشارك كلمة مرور حسابك أو رموز التحقق مع أي شخص. تحقق من تفاصيل السلعة وهوية البائع قبل تحويل الأموال أو إتمام أي عملية شراء.</p>
-   </article>`
+   body:`<p class="crumb"><a href="${SITE}/">الرئيسية</a> ← اتصل بنا</p><section class="hero"><h1>اتصل بنا</h1><p>أرسل رسالتك إلى إدارة وين أرخص؟ وسنحاول الرد عليك عبر بريدك الإلكتروني.</p></section><article class="legal">
+    <h2>راسل إدارة الموقع</h2><p>اكتب بياناتك ورسالتك في النموذج التالي. بريد إدارة الموقع غير ظاهر للزوار، وستُرسل الرسالة عبر قناة آمنة.</p>
+    <form id="contact-form" class="contact-form" style="display:grid;gap:12px;max-width:680px" novalidate>
+     <label>الاسم<input name="name" type="text" minlength="2" maxlength="80" required autocomplete="name" style="display:block;width:100%;padding:12px;border:1px solid #d5dce6;border-radius:10px"></label>
+     <label>بريدك الإلكتروني<input name="email" type="email" maxlength="254" required autocomplete="email" style="display:block;width:100%;padding:12px;border:1px solid #d5dce6;border-radius:10px;direction:ltr;text-align:left"></label>
+     <label>موضوع الرسالة<input name="subject" type="text" minlength="3" maxlength="120" required style="display:block;width:100%;padding:12px;border:1px solid #d5dce6;border-radius:10px"></label>
+     <label>رسالتك<textarea name="message" rows="6" minlength="10" maxlength="5000" required style="display:block;width:100%;padding:12px;border:1px solid #d5dce6;border-radius:10px"></textarea></label>
+     <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label>اترك هذا الحقل فارغاً<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+     <button id="contact-submit" class="cta" type="submit" style="border:0;cursor:pointer;justify-self:start">إرسال الرسالة</button>
+     <p id="contact-status" class="muted" role="status" aria-live="polite"></p>
+    </form>
+    <h2>التواصل بخصوص إعلان</h2><p>إذا كان لديك سؤال عن منتج أو خدمة معروضة، افتح صفحة الإعلان واستخدم وسيلة التواصل التي أتاحها صاحب الإعلان.</p>
+    <h2>تنبيه أمني</h2><p>لا تشارك كلمة مرور حسابك أو رموز التحقق مع أي شخص.</p>
+   </article>
+   <script>
+   (function(){
+    const form=document.getElementById("contact-form"),status=document.getElementById("contact-status"),button=document.getElementById("contact-submit");
+    if(!form)return;
+    form.addEventListener("submit",async function(event){
+     event.preventDefault();status.textContent="";
+     if(!form.reportValidity())return;
+     const data=Object.fromEntries(new FormData(form).entries());
+     button.disabled=true;button.textContent="جارٍ الإرسال…";
+     try{
+      const response=await fetch("https://nbvuucnhbnzncrzvxbgu.supabase.co/functions/v1/contact-message",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||"تعذر إرسال الرسالة حالياً. حاول مرة أخرى لاحقاً.");
+      form.reset();status.textContent="تم إرسال رسالتك بنجاح. شكراً لتواصلك معنا.";
+     }catch(error){status.textContent=error.message||"حدث خطأ أثناء الإرسال.";}
+     finally{button.disabled=false;button.textContent="إرسال الرسالة";}
+    });
+   })();
+   </script>`;
   }
  ];
  for(const page of legalPages){
