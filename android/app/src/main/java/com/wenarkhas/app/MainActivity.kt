@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,7 +50,7 @@ private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).r
 
 private data class Listing(
     val id: String, val title: String, val description: String, val price: String,
-    val location: String, val category: String, val image: String, val phone: String,
+    val location: String, val category: String, val image: String, val images: List<String>, val phone: String,
     val whatsapp: String, val currency: String
 )
 
@@ -182,11 +183,17 @@ private fun ListingCard(item: Listing, onClick: () -> Unit) {
 
 @Composable
 private fun ListingDetails(item: Listing, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var activeImage by remember(item.id) { mutableStateOf(item.images.firstOrNull() ?: item.image) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp)) {
         item { Text("‹ رجوع للسوق", color = Emerald, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onBack() }.padding(bottom = 14.dp)) }
         item {
-            if (item.image.isNotBlank()) AsyncImage(model = item.image, contentDescription = item.title, modifier = Modifier.fillMaxWidth().height(260.dp).background(Color.White, RoundedCornerShape(16.dp)))
-            Text(item.category, color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+            if (activeImage.isNotBlank()) AsyncImage(model = activeImage, contentDescription = item.title, modifier = Modifier.fillMaxWidth().height(260.dp).background(Color.White, RoundedCornerShape(16.dp)))
+            if (item.images.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) { items(item.images) { photo -> AsyncImage(model = photo, contentDescription = "صورة من الإعلان", modifier = Modifier.size(76.dp).background(Color.White, RoundedCornerShape(10.dp)).clickable { activeImage = photo }) } }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(item.category, color = Gold, fontWeight = FontWeight.Bold)
+                IconButton(onClick = { val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "شاهد هذا الإعلان على وين أرخص؟\\n${item.title}\\n${item.price}") }; context.startActivity(Intent.createChooser(send, "مشاركة الإعلان")) }) { Icon(Icons.Default.Share, contentDescription = "مشاركة الإعلان", tint = Emerald) }
+            }
             Text(item.title, color = Emerald, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
             Text(item.price, color = Emerald, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
             if (item.location.isNotBlank()) Text("📍 ${item.location}", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
@@ -246,7 +253,8 @@ private fun loadListings(): List<Listing> {
         val currency = row.optString("currency_code", "SYP")
         val price = if (row.optString("price_type") == "on_request" || rawPrice == null) "السعر عند التواصل" else "$rawPrice ${if (currency == "USD") "$" else "ل.س"}"
         val imageArray = row.optJSONArray("images")
-        val image = imageArray?.optString(0).orEmpty().takeUnless { it == "null" }.orEmpty()
+        val images = imageArray?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() && it != "null" } }.orEmpty()
+        val image = images.firstOrNull().orEmpty()
         val gov = governorates[row.optString("governorate_id")].orEmpty()
         val district = districts[row.optString("district_id")].orEmpty()
         val city = cities[row.optString("city_id")].orEmpty()
@@ -254,7 +262,7 @@ private fun loadListings(): List<Listing> {
             id = row.optString("id"), title = row.optString("title", "إعلان"),
             description = row.optString("description"), price = price,
             location = listOf(gov, district.ifBlank { city }).filter { it.isNotBlank() }.joinToString(" · "),
-            category = categories[row.optString("category_id")].orEmpty(), image = image,
+            category = categories[row.optString("category_id")].orEmpty(), image = image, images = images,
             phone = row.optString("contact_phone").takeUnless { it == "null" }.orEmpty(),
             whatsapp = row.optString("whatsapp").takeUnless { it == "null" }.orEmpty(),
             currency = currency
