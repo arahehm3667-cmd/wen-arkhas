@@ -1,159 +1,166 @@
 package com.wenarkhas.app
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.webkit.CookieManager
-import android.webkit.SafeBrowsingResponse
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
-import android.widget.ProgressBar
-import android.view.View
-import android.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import java.util.concurrent.TimeUnit
 
-class MainActivity : Activity() {
-    private lateinit var webView: WebView
-    private lateinit var progressBar: ProgressBar
-    private var uploadCallback: ValueCallback<Array<Uri>>? = null
-    private val requestCodeFile = 701
-    private val homeUrl = "https://sp-today5.com/"
+private val Navy = Color(0xFF102B50)
+private val Gold = Color(0xFFD9A72E)
+private val Canvas = Color(0xFFF4F6F9)
+private const val API = "https://nbvuucnhbnzncrzvxbgu.supabase.co"
+private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
+private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
-    @SuppressLint("SetJavaScriptEnabled")
+private data class Ad(val id:String, val title:String, val price:String, val location:String, val category:String, val image:String)
+
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(10, 35, 75)
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = android.graphics.Color.rgb(16,43,80)
+        window.navigationBarColor = android.graphics.Color.rgb(16,43,80)
+        setContent { MaterialTheme { MarketplaceApp() } }
+    }
+}
 
-        val container = FrameLayout(this)
-        webView = WebView(this)
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progressBar.max = 100
-        container.addView(webView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        container.addView(progressBar, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            dp(3)
-        ))
-        setContentView(container)
+@Composable
+private fun MarketplaceApp() {
+    var ads by remember { mutableStateOf<List<Ad>>(emptyList()) }
+    var categories by remember { mutableStateOf<List<String>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("") }
+    var selectedAd by remember { mutableStateOf<Ad?>(null) }
+    var tab by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
 
-        webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true
-        webView.settings.databaseEnabled = true
-        webView.settings.allowFileAccess = false
-        webView.settings.allowContentAccess = true
-        webView.settings.loadsImagesAutomatically = true
-        webView.settings.useWideViewPort = true
-        webView.settings.loadWithOverviewMode = true
-        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        webView.settings.javaScriptCanOpenWindowsAutomatically = false
-        webView.settings.setSupportMultipleWindows(false)
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+    LaunchedEffect(reload) {
+        loading = true; error = false
+        try {
+            val result = withContext(Dispatchers.IO) { fetchAds() to fetchCategories() }
+            ads = result.first; categories = result.second
+        } catch (_: Exception) { error = true }
+        loading = false
+    }
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val uri = request.url
-                val host = uri.host?.lowercase()
-                val isFirstParty = uri.scheme == "https" &&
-                    (host == "sp-today5.com" || host == "www.sp-today5.com")
-                if (isFirstParty) return false
-                if (uri.scheme == "https" || uri.scheme == "http") {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
-                }
-                return true
-            }
-
-            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                progressBar.visibility = View.VISIBLE
-                progressBar.progress = 5
-            }
-
-            override fun onPageFinished(view: WebView, url: String) {
-                progressBar.progress = 100
-                progressBar.visibility = View.GONE
-            }
-
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: WebResourceError
-            ) {
-                if (request.isForMainFrame) {
-                    progressBar.visibility = View.GONE
-                    view.loadData(
-                        "<html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:sans-serif;text-align:center;padding:32px;color:#102f59'><h2>تعذّر الاتصال</h2><p>تحقق من اتصال الإنترنت ثم أعد المحاولة.</p><button onclick='location.reload()' style='padding:12px 24px'>إعادة المحاولة</button></body></html>",
-                        "text/html",
-                        "UTF-8"
-                    )
-                }
+    Scaffold(
+        containerColor = Canvas,
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                NavigationBarItem(selected = tab == 0, onClick = { tab=0; selectedAd=null }, icon={Text("⌂")}, label={Text("الرئيسية")})
+                NavigationBarItem(selected = tab == 1, onClick = { tab=1; selectedAd=null }, icon={Text("▦")}, label={Text("الإعلانات")})
+                NavigationBarItem(selected = tab == 2, onClick = { tab=2; selectedAd=null }, icon={Text("+")}, label={Text("نشر إعلان")})
+                NavigationBarItem(selected = tab == 3, onClick = { tab=3; selectedAd=null }, icon={Text("♙")}, label={Text("حسابي")})
             }
         }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                progressBar.progress = newProgress
-                if (newProgress >= 100) progressBar.visibility = View.GONE
+    ) { inset ->
+        Column(Modifier.fillMaxSize().padding(inset)) {
+            Row(Modifier.fillMaxWidth().background(Navy).padding(horizontal=18.dp, vertical=15.dp), verticalAlignment=Alignment.CenterVertically) {
+                Text("وين ", color=Color.White, fontSize=26.sp, fontWeight=FontWeight.ExtraBold)
+                Text("أرخص؟", color=Gold, fontSize=26.sp, fontWeight=FontWeight.ExtraBold)
+                Spacer(Modifier.weight(1f))
+                Text("السوق السوري", color=Color.White.copy(alpha=.8f), fontSize=12.sp)
             }
-
-            override fun onShowFileChooser(
-                view: WebView,
-                filePathCallback: ValueCallback<Array<Uri>>,
-                fileChooserParams: FileChooserParams
-            ): Boolean {
-                uploadCallback?.onReceiveValue(null)
-                uploadCallback = filePathCallback
-                return try {
-                    startActivityForResult(fileChooserParams.createIntent(), requestCodeFile)
-                    true
-                } catch (_: Exception) {
-                    uploadCallback = null
-                    false
+            if (selectedAd != null) {
+                Column(Modifier.fillMaxSize().padding(18.dp)) {
+                    Text("‹ رجوع", color=Navy, fontWeight=FontWeight.Bold, modifier=Modifier.clickable { selectedAd=null }.padding(bottom=18.dp))
+                    Text(selectedAd!!.title, color=Navy, fontSize=24.sp, fontWeight=FontWeight.ExtraBold)
+                    Text(selectedAd!!.price, color=Gold, fontSize=20.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=12.dp))
+                    Text(selectedAd!!.location, color=Color.Gray, modifier=Modifier.padding(top=8.dp))
+                    Text(selectedAd!!.category, color=Navy, modifier=Modifier.padding(top=16.dp))
+                    Text("تفاصيل الإعلان والتواصل مع البائع ستظهر هنا بعد ربط شاشة التفاصيل ببيانات الإعلان.", modifier=Modifier.padding(top=14.dp))
                 }
+            } else when(tab) {
+                0,1 -> {
+                    Column(Modifier.padding(horizontal=16.dp).padding(top=14.dp, bottom=8.dp)) {
+                        Text(if(tab==0) "كل سوريا بسوق واحد" else "تصفّح الإعلانات", color=Navy, fontSize=23.sp, fontWeight=FontWeight.ExtraBold)
+                        OutlinedTextField(query, {query=it}, modifier=Modifier.fillMaxWidth().padding(top=10.dp), singleLine=true, shape=RoundedCornerShape(14.dp), placeholder={Text("ابحث عن منتج أو خدمة")}, leadingIcon={Text("⌕", fontSize=22.sp)})
+                        if(categories.isNotEmpty()) {
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(7.dp), modifier=Modifier.padding(top=8.dp)) {
+                                item { FilterChip(selectedCategory.isEmpty(), {selectedCategory=""}, label={Text("الكل")}) }
+                                items(categories) { name -> FilterChip(selectedCategory==name, {selectedCategory=if(selectedCategory==name) "" else name}, label={Text(name)}) }
+                            }
+                        }
+                    }
+                    when {
+                        loading -> Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { CircularProgressIndicator(color=Gold) }
+                        error -> Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally) { Text("تعذّر تحميل الإعلانات", color=Navy); Button(onClick={reload++}, modifier=Modifier.padding(top=10.dp), colors=ButtonDefaults.buttonColors(containerColor=Navy)) { Text("إعادة المحاولة") } } }
+                        else -> {
+                            val filtered=ads.filter { (query.isBlank() || it.title.contains(query,true)) && (selectedCategory.isBlank() || it.category==selectedCategory) }
+                            LazyColumn(contentPadding=PaddingValues(horizontal=16.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                item { Text("أحدث الإعلانات", color=Navy, fontSize=18.sp, fontWeight=FontWeight.Bold) }
+                                if(filtered.isEmpty()) item { Text("لا توجد إعلانات مطابقة حالياً", color=Color.Gray, modifier=Modifier.padding(20.dp)) }
+                                items(filtered) { ad ->
+                                    Card(onClick={selectedAd=ad}, shape=RoundedCornerShape(15.dp), colors=CardDefaults.cardColors(containerColor=Color.White), modifier=Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text(ad.category.ifBlank{"إعلان"}, color=Gold, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                                            Text(ad.title, color=Navy, fontSize=17.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis, modifier=Modifier.padding(top=4.dp))
+                                            Text(ad.price, color=Navy, fontWeight=FontWeight.ExtraBold, fontSize=16.sp, modifier=Modifier.padding(top=8.dp))
+                                            if(ad.location.isNotBlank()) Text("📍 "+ad.location, color=Color.Gray, fontSize=12.sp, modifier=Modifier.padding(top=4.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                2 -> InfoPage("نشر إعلان", "واجهة النشر الأصلية وربط الصور والحساب قيد التطوير. لن نعرض نموذجاً لا يحفظ بياناته.")
+                else -> InfoPage("حسابك", "سيتم ربط تسجيل الدخول وإعلاناتك والمفضلة بحسابك الحالي.")
             }
         }
-
-        if (savedInstanceState == null) webView.loadUrl(homeUrl)
-        else webView.restoreState(savedInstanceState)
     }
+}
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    @Deprecated("Deprecated in Android")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+@Composable
+private fun InfoPage(title:String, body:String) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
+        Text(title, color=Navy, fontSize=25.sp, fontWeight=FontWeight.ExtraBold)
+        Text(body, color=Color.DarkGray, modifier=Modifier.padding(top=12.dp))
     }
+}
 
-    @Deprecated("Deprecated in Android")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == requestCodeFile) {
-            val result = if (resultCode == RESULT_OK)
-                WebChromeClient.FileChooserParams.parseResult(resultCode, data) else null
-            uploadCallback?.onReceiveValue(result)
-            uploadCallback = null
+private fun fetchAds(): List<Ad> {
+    val req=Request.Builder().url("$API/rest/v1/listings?select=*&status=eq.active&order=created_at.desc&limit=40").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
+    client.newCall(req).execute().use { res ->
+        if(!res.isSuccessful) error("HTTP ${res.code}")
+        val a=JSONArray(res.body?.string() ?: "[]")
+        return (0 until a.length()).map { i ->
+            val o=a.getJSONObject(i)
+            val raw=o.opt("price")?.toString()?.takeUnless { it=="null" || it.isBlank() }
+            val currency=o.optString("currency_code","SYP")
+            val price=if(o.optString("price_type")=="on_request" || raw==null) "السعر عند التواصل" else "$raw ${if(currency=="USD") "$" else "ل.س"}"
+            val location=listOf("governorate_name","city_name","district_name").map { o.optString(it) }.filter { it.isNotBlank() && it!="null" }.joinToString(" · ")
+            Ad(o.optString("id"),o.optString("title","إعلان"),price,location,o.optString("category_name"),o.optJSONArray("images")?.optString(0).orEmpty())
         }
     }
+}
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        webView.saveState(outState)
-        super.onSaveInstanceState(outState)
-    }
-
-    override fun onDestroy() {
-        uploadCallback?.onReceiveValue(null)
-        webView.stopLoading()
-        webView.webChromeClient = null
-        webView.webViewClient = WebViewClient()
-        webView.destroy()
-        super.onDestroy()
+private fun fetchCategories(): List<String> {
+    val req=Request.Builder().url("$API/rest/v1/categories?select=name&is_active=eq.true&parent_id=is.null&order=sort_order.asc&limit=40").header("apikey",PUBLIC_KEY).header("Authorization","Bearer $PUBLIC_KEY").build()
+    client.newCall(req).execute().use { res ->
+        if(!res.isSuccessful) return emptyList()
+        val a=JSONArray(res.body?.string() ?: "[]")
+        return (0 until a.length()).map { a.getJSONObject(it).optString("name") }.filter { it.isNotBlank() }
     }
 }
