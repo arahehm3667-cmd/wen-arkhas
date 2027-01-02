@@ -361,8 +361,9 @@ async function publish(id) {
         if (!l) payload.status = "active";
         const btn = e.submitter; btn.disabled = true;
         try {
-          await api("/entities/Listing" + (l ? "/" + encodeURIComponent(l.id) : ""), { method: l ? "PUT" : "POST", body: payload });
-          toast("تم الحفظ"); location.hash = "#/my";
+          const saved = await api("/entities/Listing" + (l ? "/" + encodeURIComponent(l.id) : ""), { method: l ? "PUT" : "POST", body: payload });
+          toast(l ? "تم حفظ التعديلات" : "تم نشر الإعلان بنجاح");
+          location.hash = l ? "#/my" : "#/listing/" + encodeURIComponent(saved.id);
         } catch (err) { toast(err.message); btn.disabled = false; }
       };
     },
