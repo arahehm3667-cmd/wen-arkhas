@@ -95,7 +95,11 @@ private fun WenArkhasApp() {
     var favoriteBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(session?.accessToken) {\n        favoriteIds = if (session == null) emptySet() else try { withContext(Dispatchers.IO) { loadFavoriteIds(session!!) } } catch (_: Exception) { emptySet() }\n    }\n\n    LaunchedEffect(refresh) {
+    LaunchedEffect(session?.accessToken) {
+        favoriteIds = if (session == null) emptySet() else try { withContext(Dispatchers.IO) { loadFavoriteIds(session!!) } } catch (_: Exception) { emptySet() }
+    }
+
+    LaunchedEffect(refresh) {
         loading = true
         error = ""
         try {
