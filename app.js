@@ -339,16 +339,38 @@ async function detail(id) {
 
 async function adminDashboard() {
   if (!user?.is_admin) throw new Error("هذه الصفحة مخصصة للإدارة فقط");
-  const [all, profiles] = await Promise.all([
+  const [all, profiles, categories, rates] = await Promise.all([
     list("Listing", { sort: "-created_date", limit: 200 }),
-    db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false }).limit(200)
+    db.from("profiles").select("id,full_name,created_at").order("created_at", { ascending: false }).limit(200),
+    db.from("categories").select("id,name,parent_id,is_active,sort_order").order("sort_order").order("name"),
+    db.from("exchange_rates").select("currency_code,rate_to_syp,source,created_at").order("created_at", { ascending: false }).limit(12)
   ]);
   if (profiles.error) throw profiles.error;
+  if (categories.error) throw categories.error;
+  if (rates.error) throw rates.error;
   const counts = { active:0, pending:0, rejected:0, sold:0, archived:0 };
   all.forEach(x => { if (x.status in counts) counts[x.status]++; });
   const status = { active:"منشور", pending:"قيد المراجعة", rejected:"مرفوض", sold:"مباع", archived:"مؤرشف" };
+  const parents = categories.data.filter(c=>!c.parent_id);
   return { html:`<div class="shell py-6"><h1 class="mb-5 text-2xl font-extrabold">لوحة الإدارة</h1>
     <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">${[["إجمالي الإعلانات",all.length],["المنشورة",counts.active],["قيد المراجعة",counts.pending],["المستخدمون",profiles.data.length]].map(([k,v])=>`<div class="card"><p class="text-sm text-muted">${k}</p><p class="mt-1 text-2xl font-extrabold">${num(v)}</p></div>`).join("")}</div>
+    <section class="card mb-5"><h2 class="mb-3 text-lg font-extrabold">إدارة الأقسام والتصنيفات</h2>
+      <form data-form="admin-category" class="mb-4 grid gap-3 sm:grid-cols-3">
+        <input class="field" name="name" required maxlength="80" placeholder="اسم التصنيف الجديد">
+        <select class="field" name="parent_id"><option value="">قسم رئيسي</option>${parents.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
+        <button class="btn-gold">إضافة التصنيف</button>
+      </form>
+      <div class="grid gap-2 sm:grid-cols-2">${categories.data.map(c=>`<div class="flex items-center justify-between gap-2 rounded-xl border p-3"><span class="min-w-0 truncate text-sm font-bold">${esc(c.name)} ${c.parent_id?"(فرعي)":"(رئيسي)"}</span><button class="btn-line" data-act="admin-category-toggle" data-id="${c.id}" data-active="${c.is_active}">${c.is_active?"تعطيل":"تفعيل"}</button></div>`).join("")}</div>
+    </section>
+    <section class="card mb-5"><h2 class="mb-3 text-lg font-extrabold">أسعار الصرف</h2>
+      <form data-form="admin-rate" class="grid gap-3 sm:grid-cols-3">
+        <select class="field" name="currency_code" required><option value="USD">الدولار الأمريكي (USD)</option><option value="EUR">اليورو (EUR)</option><option value="TRY">الليرة التركية (TRY)</option></select>
+        <input class="field" name="rate_to_syp" type="number" min="0.000001" step="any" required placeholder="كم تساوي بالليرة السورية">
+        <button class="btn-gold">حفظ سعر الصرف</button>
+        <input class="field sm:col-span-3" name="source" maxlength="120" placeholder="مصدر السعر (اختياري)">
+      </form>
+      <div class="mt-4 space-y-2">${rates.data.map(r=>`<div class="flex justify-between gap-3 border-b py-2 text-sm"><span>${esc(r.currency_code)} — ${num(r.rate_to_syp)} ل.س</span><span class="text-muted">${esc(r.source||"غير محدد")} · ${esc(date(r.created_at))}</span></div>`).join("")||empty("لا توجد أسعار صرف مسجلة")}</div>
+    </section>
     <h2 class="mb-3 text-lg font-extrabold">إدارة الإعلانات</h2>
     ${all.length ? all.map(x=>`<article class="card mb-3 flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><p class="text-xs font-bold text-gold-dark">${esc(status[x.status]||x.status||"غير محدد")}</p><p class="truncate font-bold">${esc(x.title)}</p><p class="text-xs text-muted">${esc(price(x))} · ${esc(date(x.created_at||x.created_date))}</p></div><div class="flex flex-wrap gap-2"><a class="btn-line" href="#/listing/${encodeURIComponent(x.id)}">عرض</a>${x.status!=="active"?`<button class="btn-gold" data-act="admin-approve" data-id="${esc(x.id)}">نشر</button>`:""}${x.status!=="rejected"?`<button class="btn-line !text-red-700" data-act="admin-reject" data-id="${esc(x.id)}">رفض</button>`:""}</div></article>`).join(""):empty("لا توجد إعلانات")}</div>` };
 }
@@ -604,11 +626,35 @@ async function render() {
 
 document.addEventListener("submit", (e) => {
   const kind = e.target.dataset.form;
-  if (kind !== "search" && kind !== "filter") return;
+  if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate") return;
   e.preventDefault();
-  const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
-  const next = "#/listings" + (p.size ? "?" + p : "");
-  location.hash === next ? render() : (location.hash = next);
+  if (kind === "search" || kind === "filter") {
+    const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
+    const next = "#/listings" + (p.size ? "?" + p : "");
+    location.hash === next ? render() : (location.hash = next);
+    return;
+  }
+  if (!user?.is_admin) return toast("غير مصرح لك");
+  const values = Object.fromEntries(new FormData(e.target));
+  const submit = e.submitter; if (submit) submit.disabled = true;
+  try {
+    if (kind === "admin-category") {
+      const name = String(values.name||"").trim();
+      if (name.length < 2) throw new Error("اسم التصنيف قصير");
+      const slug = name.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,"-").replace(/^-|-$/g,"") + "-" + Math.random().toString(36).slice(2,7);
+      const {error} = await db.from("categories").insert({name,slug,parent_id:values.parent_id||null,is_active:true});
+      if (error) throw error;
+      toast("تمت إضافة التصنيف");
+    } else {
+      const rate = Number(values.rate_to_syp);
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error("أدخل سعر صرف صحيحاً");
+      const {error} = await db.from("exchange_rates").insert({currency_code:values.currency_code,rate_to_syp:rate,source:String(values.source||"إدخال الإدارة").trim()||"إدخال الإدارة",updated_by:user.id});
+      if (error) throw error;
+      toast("تم حفظ سعر الصرف الجديد");
+    }
+    await render();
+  } catch (err) { toast(err.message || "تعذّر حفظ التغييرات"); }
+  finally { if (submit) submit.disabled = false; }
 });
 
 document.addEventListener("click", async (e) => {
@@ -630,6 +676,10 @@ document.addEventListener("click", async (e) => {
       if (b.dataset.fav) await api("/entities/Favorite/" + encodeURIComponent(b.dataset.fav), { method: "DELETE" });
       else await api("/entities/Favorite", { method: "POST", body: { listing_id: id } });
       render();
+    } else if (act === "admin-category-toggle") {
+      if (!user?.is_admin) throw new Error("غير مصرح لك");
+      const {error}=await db.from("categories").update({is_active:b.dataset.active!=="true"}).eq("id",id);
+      if(error)throw error; toast("تم تحديث حالة التصنيف"); render();
     } else if (act === "admin-approve" || act === "admin-reject") {
       if (!user?.is_admin) throw new Error("غير مصرح لك");
       const reason = act === "admin-reject" ? prompt("اكتب سبب رفض الإعلان:") : null;
