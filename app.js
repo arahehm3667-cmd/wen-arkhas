@@ -566,7 +566,7 @@ addEventListener("hashchange", render);
   // Render the public page immediately; session/profile lookup must not block first paint.
   render();
   user = await currentUser().catch(() => null);
-  const [path] = location.hash.replace(/^#\\/?/, "").split("?");
+  const [path] = location.hash.replace(/^#\/?/, "").split("?");
   if (!path) chrome(path);
   else render();
 })();
