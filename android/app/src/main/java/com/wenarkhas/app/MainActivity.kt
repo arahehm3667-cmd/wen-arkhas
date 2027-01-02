@@ -65,7 +65,7 @@ private data class AuthSession(val accessToken: String, val refreshToken: String
 private data class Listing(
     val id: String, val title: String, val description: String, val price: String,
     val location: String, val category: String, val image: String, val images: List<String>, val phone: String,
-    val whatsapp: String, val currency: String
+    val whatsapp: String, val currency: String, val status: String = "active"
 )
 
 class MainActivity : ComponentActivity() {
@@ -93,6 +93,9 @@ private fun WenArkhasApp() {
     var session by remember { mutableStateOf(loadSession(context)) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var favoriteBusy by remember { mutableStateOf(false) }
+    var myListings by remember { mutableStateOf<List<Listing>>(emptyList()) }
+    var myListingsBusy by remember { mutableStateOf(false) }
+    var myListingsError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(session?.accessToken) {
@@ -126,6 +129,7 @@ private fun WenArkhasApp() {
                 NavigationBarItem(tab == 2, { tab = 2; selected = null }, icon = { Icon(Icons.Default.Add, null) }, label = { Text("انشر") })
                 NavigationBarItem(tab == 3, { tab = 3; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("حسابي") })
                 NavigationBarItem(tab == 4, { tab = 4; selected = null }, icon = { Icon(Icons.Default.FavoriteBorder, null) }, label = { Text("المفضلة") })
+                NavigationBarItem(tab == 5, { tab = 5; selected = null }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("إعلاناتي") })
             }
         }
     ) { padding ->
@@ -192,12 +196,54 @@ private fun WenArkhasApp() {
                 tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->
                     if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }
                 })
-                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet() })
+                tab == 5 -> MyListingsScreen(myListings, session != null, myListingsBusy, myListingsError, onRefresh = {
+                    if (session != null && !myListingsBusy) scope.launch { myListingsBusy = true; myListingsError = ""; try { myListings = withContext(Dispatchers.IO) { loadMyListings(session!!) } } catch (e: Exception) { myListingsError = e.message ?: "تعذّر تحميل إعلاناتك" }; myListingsBusy = false }
+                }, onDelete = { listing ->
+                    if (session != null && !myListingsBusy) scope.launch { myListingsBusy = true; try { withContext(Dispatchers.IO) { deleteMyListing(session!!, listing.id) }; myListings = myListings.filterNot { it.id == listing.id }; listings = listings.filterNot { it.id == listing.id } } catch (e: Exception) { myListingsError = e.message ?: "تعذّر حذف الإعلان" }; myListingsBusy = false }
+                }, onOpen = { selected = it })
+                else -> AccountScreen(session = session, onSession = { session = it }, onSignOut = { clearSession(context); session = null; favoriteIds = emptySet(); myListings = emptyList() })
             }
         }
     }
 }
 
+
+
+@Composable
+private fun MyListingsScreen(items: List<Listing>, signedIn: Boolean, busy: Boolean, error: String, onRefresh: () -> Unit, onDelete: (Listing) -> Unit, onOpen: (Listing) -> Unit) {
+    var deleteTarget by remember { mutableStateOf<Listing?>(null) }
+    LaunchedEffect(signedIn) { if (signedIn) onRefresh() }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("إعلاناتي", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            IconButton(onClick = onRefresh, enabled = !busy) { Icon(Icons.Default.Home, contentDescription = "تحديث") }
+        }
+        if (!signedIn) EmptyState("سجّل الدخول أولاً", "يمكنك متابعة إعلاناتك وإدارتها من حسابك.")
+        else if (busy && items.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        else if (error.isNotBlank() && items.isEmpty()) {
+            EmptyState("تعذّر تحميل إعلاناتك", error)
+            TextButton(onClick = onRefresh) { Text("إعادة المحاولة") }
+        } else if (items.isEmpty()) EmptyState("لم تنشر أي إعلان بعد", "عندما تنشر إعلاناً سيظهر هنا مع حالة المراجعة.")
+        else LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(items, key = { it.id }) { listing ->
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { ListingCard(listing, onClick = { onOpen(listing) }) }
+                            Text(when(listing.status) { "active" -> "منشور"; "pending" -> "قيد المراجعة"; "rejected" -> "مرفوض"; "sold" -> "مباع"; "archived" -> "مؤرشف"; else -> listing.status }, color = if (listing.status == "active") Emerald else Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { onOpen(listing) }) { Text("عرض") }
+                            TextButton(onClick = { deleteTarget = listing }, enabled = !busy) { Text("حذف", color = Color(0xFFB3261E)) }
+                        }
+                    }
+                }
+            }
+        }
+        if (error.isNotBlank() && items.isNotEmpty()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
+    }
+    if (deleteTarget != null) AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("حذف الإعلان؟") }, text = { Text("سيُحذف الإعلان من الموقع والتطبيق، ولا يمكن التراجع عن ذلك.") }, confirmButton = { TextButton(onClick = { val target = deleteTarget!!; deleteTarget = null; onDelete(target) }) { Text("حذف", color = Color(0xFFB3261E)) } }, dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("إلغاء") } })
+}
 
 @Composable
 private fun FavoritesScreen(items: List<Listing>, signedIn: Boolean, onOpen: (Listing) -> Unit, onRemove: (String) -> Unit) {
@@ -390,6 +436,7 @@ private fun authenticatedRequest(session: AuthSession, url: String, method: Stri
     when (method) {
         "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType()))
         "DELETE" -> builder.delete()
+        "PATCH" -> builder.patch((body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType()))
         else -> builder.get()
     }
     http.newCall(builder.build()).execute().use { response ->
@@ -419,6 +466,30 @@ private fun request(url: String): JSONArray {
         if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
         return JSONArray(response.body?.string() ?: "[]")
     }
+}
+
+
+private fun loadMyListings(session: AuthSession): List<Listing> {
+    val rows = JSONArray(authenticatedRequest(session, "$API/rest/v1/listings?select=*&user_id=eq." + session.userId + "&order=created_at.desc&limit=100", "GET"))
+    val categories = loadNameMap("categories")
+    val governorates = loadNameMap("governorates")
+    val districts = loadNameMap("districts")
+    val cities = loadNameMap("cities")
+    return (0 until rows.length()).map { i ->
+        val row = rows.getJSONObject(i)
+        val images = row.optJSONArray("images")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+        val rawPrice = row.opt("price")?.toString()?.takeUnless { it == "null" || it.isBlank() }
+        val currency = row.optString("currency_code", "SYP")
+        Listing(row.optString("id"), row.optString("title"), row.optString("description"),
+            if (row.optString("price_type") == "on_request" || rawPrice == null) "السعر عند التواصل" else rawPrice + " " + if (currency == "USD") "$" else "ل.س",
+            listOf(governorates[row.optString("governorate_id")], districts[row.optString("district_id")].orEmpty().ifBlank { cities[row.optString("city_id")].orEmpty() }).filter { !it.isNullOrBlank() }.joinToString(" · "),
+            categories[row.optString("category_id")].orEmpty(), images.firstOrNull().orEmpty(), images,
+            row.optString("contact_phone"), row.optString("whatsapp"), currency, row.optString("status", "pending"))
+    }
+}
+
+private fun deleteMyListing(session: AuthSession, listingId: String) {
+    authenticatedRequest(session, "$API/rest/v1/listings?id=eq." + listingId + "&user_id=eq." + session.userId, "DELETE")
 }
 
 private fun loadListings(): List<Listing> {
