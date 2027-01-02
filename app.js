@@ -28,7 +28,7 @@ async function optimizeListingImage(file) {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
     if (!blob || blob.size >= file.size) return file;
-    const baseName = file.name.replace(/\\.[^.]+$/, "") || "listing-image";
+    const baseName = file.name.split(".").slice(0, -1).join(".") || "listing-image";
     return new File([blob], baseName + ".webp", { type: "image/webp", lastModified: Date.now() });
   } catch (_) {
     return file;
