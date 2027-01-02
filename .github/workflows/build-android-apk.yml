@@ -1,28 +1,39 @@
-name: Build Android APK
+name: Build Android APK and Play Store AAB
+
 on:
   workflow_dispatch:
   push:
     paths:
       - "android/**"
       - ".github/workflows/build-android-apk.yml"
+
 permissions:
-  contents: write
+  contents: read
   actions: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
+
+      - name: Install Android SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
       - name: Prepare app icon
         run: |
           python3 -m pip install --quiet Pillow
@@ -34,22 +45,21 @@ jobs:
               out=src.resize((size,size),Image.Resampling.LANCZOS)
               out.save(f"android/app/src/main/res/mipmap-{folder}/ic_launcher.png")
           PY
+
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK
+
+      - name: Build Play Store AAB (unsigned until upload-key signing is configured)
+        working-directory: android
+        run: gradle --no-daemon :app:bundleRelease
+
+      - name: Upload Android builds
         uses: actions/upload-artifact@v4
         with:
-          name: wen-arkhas-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: wen-arkhas-android-builds
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish APK download
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          name: وين أرخص؟ Android 1.0.0
-          generate_release_notes: true
-          files: android/app/build/outputs/apk/debug/app-debug.apk
-          fail_on_unmatched_files: true
