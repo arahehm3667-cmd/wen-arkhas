@@ -175,8 +175,14 @@ function chrome(route) {
   $("#footer").innerHTML = `
   <div id="contact" class="mt-12 bg-navy-deep text-center text-white">
     <div class="flex h-1.5"><span class="flex-1 bg-[#0E7A3B]"></span><span class="flex-1 bg-white"></span><span class="flex-1 bg-black"></span></div>
-    <div class="shell space-y-2 py-8"><p class="text-lg font-extrabold">وين <span class="text-gold">أرخص؟</span> | دائماً الخيار الأفضل</p>
-    <p class="text-sm text-white/70">كل سوريا بسوق واحد</p><p class="text-xs text-white/60">© ${new Date().getFullYear()} وين أرخص؟</p></div>
+    <div class="shell space-y-4 py-8"><p class="text-lg font-extrabold">وين <span class="text-gold">أرخص؟</span> | دائماً الخيار الأفضل</p>
+    <p class="text-sm text-white/70">كل سوريا بسوق واحد</p>
+    <nav aria-label="روابط الموقع" class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-white/80">
+      <a href="/about/" class="hover:text-gold">من نحن</a>
+      <a href="/privacy-policy/" class="hover:text-gold">سياسة الخصوصية</a>
+      <a href="/contact/" class="hover:text-gold">اتصل بنا</a>
+    </nav>
+    <p class="text-xs text-white/60">© ${new Date().getFullYear()} وين أرخص؟</p></div>
   </div>`;
   const tabs = [[user ? "#/my" : "#/login", "حسابي", "♙"], ["#/favorites", "المفضلة", "♡"], ["#/listings", "الإعلانات", "⚑"], ["#/", "الرئيسية", "⌂"]];
   $("#bottom").innerHTML = `<div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 items-center rounded-t-[18px] border-t border-line bg-white px-2 pt-1 pb-1 shadow-[0_-6px_18px_rgba(15,35,70,0.08)] lg:hidden">${tabs.map(([h, t, i]) =>
