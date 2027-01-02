@@ -442,10 +442,33 @@ async function favorites() {
 async function mine() {
   const items = await list("Listing", { q: { created_by_id: user.id }, sort: "-created_date" });
   const status = { active: "منشور", pending: "قيد المراجعة", rejected: "مرفوض", sold: "مباع", archived: "مؤرشف" };
-  return { html: `<div class="shell py-6"><div class="mb-4 flex items-center justify-between gap-3"><h1 class="text-2xl font-extrabold">إعلاناتي</h1><a href="#/publish" class="btn-gold">نشر إعلان جديد</a></div>
-  ${items.length ? items.map((l) => `<div class="card mb-3 flex flex-wrap items-center justify-between gap-3">
-    <div class="min-w-0"><span class="text-xs font-bold text-gold-dark">${esc(status[l.status] || l.status)}</span><p class="truncate font-bold">${esc(l.title)}</p><p class="text-sm">${esc(price(l))}</p></div>
-    <div class="flex gap-2"><a href="#/listing/${encodeURIComponent(l.id)}" class="btn-line">عرض</a><a href="#/edit/${encodeURIComponent(l.id)}" class="btn-line">تعديل</a><button data-act="delete" data-id="${esc(l.id)}" class="btn-line !text-red-700">حذف</button></div></div>`).join("") : empty("لا توجد إعلانات بعد")}</div>` };
+  const statusStyle = { active: "bg-emerald-50 text-emerald-800", pending: "bg-amber-50 text-amber-800", rejected: "bg-red-50 text-red-800", sold: "bg-slate-100 text-slate-700", archived: "bg-slate-100 text-slate-600" };
+  const counts = Object.fromEntries(Object.keys(status).map((key) => [key, items.filter((item) => item.status === key).length]));
+  const summary = [["الكل",items.length],["منشور",counts.active],["قيد المراجعة",counts.pending],["مباع",counts.sold]];
+  const name = (arr, id) => (arr.find((x) => x.id === id) || {}).name || "";
+  const r = await refs();
+  return { html: `<div class="shell py-6">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-2xl font-extrabold">إعلاناتي</h1><p class="mt-1 text-sm text-muted">تابع إعلاناتك وحالتها من مكان واحد.</p></div><a href="#/publish" class="btn-gold">＋ نشر إعلان جديد</a></div>
+    <div class="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">${summary.map(([label,count]) => `<div class="rounded-xl border border-line bg-surface p-3"><p class="text-xs text-muted">${label}</p><p class="mt-1 text-2xl font-extrabold tabular-nums">${count}</p></div>`).join("")}</div>
+    ${items.length ? items.map((l) => {
+      const img = safeImg((l.images || [])[0]);
+      const locationName = [name(r.govs,l.governorate_id),name(r.districts,l.district_id)||name(r.cities,l.city_id)].filter(Boolean).join(" · ");
+      return `<article class="card mb-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="h-24 w-full shrink-0 overflow-hidden rounded-xl bg-surface sm:w-28">${img ? `<img src="${esc(img)}" alt="${esc(l.title)}" loading="lazy" decoding="async" class="h-full w-full object-cover">` : `<div class="flex h-full items-center justify-center text-xs text-muted">لا توجد صورة</div>`}</div>
+        <div class="min-w-0 flex-1">
+          <div class="mb-1 flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold ${statusStyle[l.status] || "bg-surface text-muted"}">${esc(status[l.status] || "حالة غير معروفة")}</span><span class="text-[11px] text-muted">${esc(date(l.created_date))}</span></div>
+          <h2 class="line-clamp-2 font-extrabold">${esc(l.title)}</h2>
+          <p class="mt-1 font-bold text-gold-dark">${esc(price(l))}</p>
+          <p class="mt-1 truncate text-xs text-muted">${locationName ? "📍 "+esc(locationName) : "الموقع غير محدد"}</p>
+        </div>
+        <div class="grid grid-cols-3 gap-2 sm:w-56 sm:grid-cols-1">
+          <a href="#/listing/${encodeURIComponent(l.id)}" class="btn-line text-center text-xs">عرض</a>
+          <a href="#/edit/${encodeURIComponent(l.id)}" class="btn-line text-center text-xs">تعديل</a>
+          <button data-act="delete" data-id="${esc(l.id)}" class="btn-line text-xs !text-red-700">حذف</button>
+        </div>
+      </article>`;
+    }).join("") : empty("لم تنشر أي إعلان بعد", '<a href="#/publish" class="btn-gold mt-4 inline-flex">ابدأ بنشر أول إعلان</a>')}
+  </div>` };
 }
 
 async function publish(id) {
