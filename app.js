@@ -394,6 +394,8 @@ function auth() {
       <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required autocomplete="email" dir="ltr" class="field"></label>
       <label class="block"><span class="lbl">كلمة المرور</span><input name="password" type="password" required minlength="8" autocomplete="current-password" dir="ltr" class="field"></label>
       <button class="btn-gold w-full">دخول</button>
+      <div class="relative py-1 text-center text-xs font-bold text-muted"><span class="relative z-10 bg-surface px-3">أو تابع باستخدام</span><span class="absolute inset-x-0 top-1/2 border-t border-line"></span></div>
+      <button type="button" data-oauth="google" class="flex w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-4 py-3 font-bold text-navy shadow-sm transition hover:border-gold"><span class="text-xl font-extrabold" aria-hidden="true">G</span><span>Continue with Google</span></button>
       <button type="button" data-mode="register" class="btn-line w-full">إنشاء حساب جديد</button>
       <button type="button" data-mode="reset" class="w-full text-xs font-bold text-muted underline">نسيت كلمة المرور؟</button>
     </form></div>`,
@@ -405,6 +407,15 @@ function auth() {
         <label class="block"><span class="lbl">كلمة المرور (8 أحرف على الأقل)</span><input name="password" type="password" required minlength="8" dir="ltr" class="field"></label>
         <button class="btn-gold w-full">إنشاء الحساب</button><button type="button" data-mode="login" class="btn-line w-full">لدي حساب</button>`;
       form.onclick=async e=>{
+        const googleButton=e.target.closest("[data-oauth='google']");
+        if(googleButton){
+          googleButton.disabled=true;
+          try{
+            const {error}=await db.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+            if(error)throw error;
+          }catch(err){toast(err.message||"تعذّر تسجيل الدخول باستخدام Google");googleButton.disabled=false;}
+          return;
+        }
         const mode=e.target.closest("[data-mode]")?.dataset.mode; if(!mode)return;
         if(mode==="reset"){
           const email=form.elements.email?.value.trim(); if(!email)return toast("اكتب بريدك الإلكتروني أولاً");
