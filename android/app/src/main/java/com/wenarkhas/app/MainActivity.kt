@@ -61,6 +61,7 @@ private const val PUBLIC_KEY = "sb_publishable_tyIvjn3wykHBOle0jtDTPA_GyjoU6Yt"
 private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
 private data class AuthSession(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
+private data class SelectOption(val id: String, val name: String)
 
 private data class Listing(
     val id: String, val title: String, val description: String, val price: String,
@@ -82,6 +83,8 @@ class MainActivity : ComponentActivity() {
 private fun WenArkhasApp() {
     var listings by remember { mutableStateOf<List<Listing>>(emptyList()) }
     var categories by remember { mutableStateOf<List<String>>(emptyList()) }
+    var categoryOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
+    var governorateOptions by remember { mutableStateOf<List<SelectOption>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Listing?>(null) }
@@ -107,9 +110,11 @@ private fun WenArkhasApp() {
         loading = true
         error = ""
         try {
-            val result = withContext(Dispatchers.IO) { loadListings() to loadCategories() }
+            val result = withContext(Dispatchers.IO) { Triple(loadListings(), loadCategories(), loadPublishOptions()) }
             listings = result.first
             categories = result.second
+            categoryOptions = result.third.first
+            governorateOptions = result.third.second
         } catch (e: Exception) {
             error = e.message ?: "تعذّر الاتصال بالخدمة"
         }
@@ -193,7 +198,18 @@ private fun WenArkhasApp() {
                         }
                     }
                 }
-                tab == 2 -> EmptyState("انشر إعلانك", "النشر من التطبيق يحتاج تسجيل دخول ورفع صور آمن. نجهّز هذه الخطوة لربطها بحسابك المشترك مع الموقع.")
+                tab == 2 -> PublishListingScreen(session, categoryOptions, governorateOptions, myListingsBusy, onPublish = { values ->
+                    if (session != null && !myListingsBusy) scope.launch {
+                        myListingsBusy = true; myListingsError = ""
+                        try {
+                            withContext(Dispatchers.IO) { publishListing(session!!, values) }
+                            myListings = withContext(Dispatchers.IO) { loadMyListings(session!!) }
+                            refresh++
+                            tab = 5
+                        } catch (e: Exception) { myListingsError = e.message ?: "تعذّر نشر الإعلان" }
+                        myListingsBusy = false
+                    }
+                })
                 tab == 4 -> FavoritesScreen(listings.filter { favoriteIds.contains(it.id) }, session != null, onOpen = { selected = it }, onRemove = { id ->
                     if (session != null && !favoriteBusy) scope.launch { favoriteBusy = true; try { withContext(Dispatchers.IO) { removeFavorite(session!!, id) }; favoriteIds = favoriteIds - id } catch (_: Exception) { } finally { favoriteBusy = false } }
                 })
@@ -213,6 +229,142 @@ private fun WenArkhasApp() {
 
 
 
+
+
+@Composable
+private fun PublishListingScreen(
+    session: AuthSession?,
+    categories: List<SelectOption>,
+    governorates: List<SelectOption>,
+    busy: Boolean,
+    onPublish: (JSONObject) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var whatsapp by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("SYP") }
+    var priceType by remember { mutableStateOf("fixed") }
+    var category by remember { mutableStateOf<SelectOption?>(null) }
+    var governorate by remember { mutableStateOf<SelectOption?>(null) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var governorateExpanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    if (session == null) {
+        EmptyState("سجّل الدخول لنشر إعلان", "استخدم حسابك نفسه الموجود على موقع وين أرخص؟")
+        return
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Text("انشر إعلانك", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        Text("سيظهر إعلانك بعد مراجعته، على الموقع والتطبيق معاً.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 7.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 22.dp)) {
+            item {
+                OutlinedTextField(title, { title = it }, label = { Text("عنوان الإعلان *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, label = { Text("وصف الإعلان") }, minLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+            item {
+                Box {
+                    OutlinedTextField(category?.name ?: "", {}, readOnly = true, label = { Text("التصنيف *") }, placeholder = { Text("اختر التصنيف") }, modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = true })
+                    DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        categories.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { category = option; categoryExpanded = false }) }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(governorate?.name ?: "", {}, readOnly = true, label = { Text("المحافظة *") }, placeholder = { Text("اختر المحافظة") }, modifier = Modifier.fillMaxWidth().clickable { governorateExpanded = true })
+                    DropdownMenu(expanded = governorateExpanded, onDismissRequest = { governorateExpanded = false }) {
+                        governorates.forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { governorate = option; governorateExpanded = false }) }
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(price, { price = it }, label = { Text("السعر") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), enabled = priceType == "fixed")
+                    var currencyExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { currencyExpanded = true }, modifier = Modifier.padding(top = 7.dp)) { Text(currency) }
+                        DropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                            listOf("SYP", "USD", "EUR", "TRY").forEach { code -> DropdownMenuItem(text = { Text(code) }, onClick = { currency = code; currencyExpanded = false }) }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = priceType == "fixed", onClick = { priceType = "fixed" })
+                    Text("سعر محدد")
+                    RadioButton(selected = priceType == "on_request", onClick = { priceType = "on_request"; price = "" })
+                    Text("السعر عند التواصل")
+                }
+                OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف للتواصل *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(whatsapp, { whatsapp = it }, label = { Text("رقم واتساب (اختياري)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+            item {
+                if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
+                Button(
+                    onClick = {
+                        val parsed = price.replace(",", ".").toDoubleOrNull()
+                        when {
+                            title.isBlank() -> error = "اكتب عنوان الإعلان."
+                            category == null -> error = "اختر تصنيف الإعلان."
+                            governorate == null -> error = "اختر المحافظة."
+                            phone.isBlank() -> error = "أدخل رقم هاتف للتواصل."
+                            priceType == "fixed" && (parsed == null || parsed < 0.0) -> error = "أدخل سعراً صحيحاً أو اختر السعر عند التواصل."
+                            else -> {
+                                error = ""
+                                onPublish(JSONObject()
+                                    .put("title", title.trim())
+                                    .put("description", description.trim())
+                                    .put("category_id", category!!.id)
+                                    .put("governorate_id", governorate!!.id)
+                                    .put("price_type", priceType)
+                                    .put("price", if (priceType == "fixed") parsed else JSONObject.NULL)
+                                    .put("currency_code", currency)
+                                    .put("contact_phone", phone.trim())
+                                    .put("whatsapp", whatsapp.trim().ifBlank { phone.trim() })
+                                    .put("show_phone", true))
+                            }
+                        }
+                    },
+                    enabled = !busy && categories.isNotEmpty() && governorates.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+                ) {
+                    if (busy) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("إرسال الإعلان للمراجعة")
+                }
+                if (categories.isEmpty() || governorates.isEmpty()) Text("تعذّر تحميل التصنيفات أو المحافظات. أعد تحميل التطبيق وحاول مجدداً.", color = Color(0xFFB3261E), fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun loadPublishOptions(): Pair<List<SelectOption>, List<SelectOption>> {
+    val categoryRows = request("$API/rest/v1/categories?select=id,name&is_active=eq.true&parent_id=is.null&order=sort_order.asc&limit=100")
+    val governorateRows = request("$API/rest/v1/governorates?select=id,name&is_active=eq.true&order=sort_order.asc&limit=100")
+    val cats = (0 until categoryRows.length()).map { categoryRows.getJSONObject(it).let { row -> SelectOption(row.optString("id"), row.optString("name")) } }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+    val govs = (0 until governorateRows.length()).map { governorateRows.getJSONObject(it).let { row -> SelectOption(row.optString("id"), row.optString("name")) } }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+    return cats to govs
+}
+
+private fun publishListing(session: AuthSession, values: JSONObject) {
+    val body = JSONObject(values.toString())
+        .put("user_id", session.userId)
+        .put("images", JSONArray())
+        .put("status", "pending")
+    val builder = Request.Builder()
+        .url("$API/rest/v1/listings")
+        .header("apikey", PUBLIC_KEY)
+        .header("Authorization", "Bearer " + session.accessToken)
+        .header("Content-Type", "application/json")
+        .header("Prefer", "return=minimal")
+        .post(body.toString().toRequestBody("application/json".toMediaType()))
+    http.newCall(builder.build()).execute().use { response ->
+        val raw = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            val detail = try { JSONObject(raw).optString("message").ifBlank { JSONObject(raw).optString("details") } } catch (_: Exception) { "" }
+            throw IllegalStateException(detail.ifBlank { "تعذّر إرسال الإعلان (" + response.code + ")." })
+        }
+    }
+}
 
 @Composable
 private fun EditListingScreen(item: Listing, busy: Boolean, onCancel: () -> Unit, onSave: (Listing) -> Unit) {
