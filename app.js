@@ -197,6 +197,7 @@ function chrome(route) {
       <div class="hidden items-center gap-2 lg:flex">${account}</div>
     </div>
     <div id="mobile-menu" class="hidden border-t border-line bg-white px-4 py-3 lg:hidden">
+      <form data-form="search" class="mb-3 flex gap-2"><input name="q" class="field min-w-0 flex-1" placeholder="ابحث عن منتج أو خدمة..." aria-label="بحث"><button class="btn-gold shrink-0">بحث</button></form>
       <div class="grid grid-cols-2 gap-2">${links.map(([h,t]) => `<a href="${h}" class="rounded-xl bg-surface px-4 py-3 text-center text-sm font-bold text-navy">${t}</a>`).join("")}</div>
       <div class="mt-3 grid grid-cols-2 gap-2">${account}<button type="button" data-act="install" class="btn-navy !px-3 !py-2">تثبيت التطبيق</button></div>
     </div>
