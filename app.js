@@ -493,11 +493,27 @@ async function publish(id) {
       el.district_id.onchange = () => { const selected = el.subdistrict_id.value; el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية"); el.subdistrict_id.value = selected; };
       if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.district_id.value = l.district_id || ""; el.district_id.onchange(); el.subdistrict_id.value = l.subdistrict_id || ""; }
       const thumbs = () => {
-        $("#image-count").textContent = images.length + " من 8 صور مضافة";
-        $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" aria-label="حذف الصورة رقم ${i+1}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-gold"><img src="${esc(safeImg(u))}" alt="صورة الإعلان رقم ${i+1}" loading="lazy" class="h-full w-full object-cover"><span aria-hidden="true" class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join("");
+        $("#image-count").textContent = images.length + " من 8 صور مضافة" + (images.length ? " · اسحب الترتيب بالأزرار" : "");
+        $("#thumbs").innerHTML = images.map((u, i) => `<div class="w-24 overflow-hidden rounded-xl border border-line bg-surface">
+          <div class="relative aspect-square"><img src="${esc(safeImg(u))}" alt="صورة الإعلان رقم ${i+1}" loading="lazy" decoding="async" class="h-full w-full object-cover"><span class="absolute right-1 top-1 rounded-full bg-navy/85 px-2 py-0.5 text-[10px] font-bold text-white">${i+1}</span></div>
+          <div class="grid grid-cols-3 gap-1 p-1">
+            <button type="button" data-move="${i}" data-dir="-1" ${i===0?"disabled":""} aria-label="تحريك الصورة رقم ${i+1} لليسار" class="rounded-md py-1 text-xs font-bold disabled:opacity-30 focus:outline-none focus:ring-2 focus:ring-gold">←</button>
+            <button type="button" data-remove="${i}" aria-label="حذف الصورة رقم ${i+1}" class="rounded-md py-1 text-xs font-bold text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">✕</button>
+            <button type="button" data-move="${i}" data-dir="1" ${i===images.length-1?"disabled":""} aria-label="تحريك الصورة رقم ${i+1} لليمين" class="rounded-md py-1 text-xs font-bold disabled:opacity-30 focus:outline-none focus:ring-2 focus:ring-gold">→</button>
+          </div></div>`).join("");
       };
       thumbs();
-      $("#thumbs").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { images.splice(Number(b.dataset.i), 1); thumbs(); } };
+      $("#thumbs").onclick = (e) => {
+        const remove = e.target.closest("[data-remove]");
+        const move = e.target.closest("[data-move]");
+        if (remove) { images.splice(Number(remove.dataset.remove), 1); thumbs(); return; }
+        if (move && !move.disabled) {
+          const from = Number(move.dataset.move), to = from + Number(move.dataset.dir);
+          if (to < 0 || to >= images.length) return;
+          [images[from], images[to]] = [images[to], images[from]];
+          thumbs();
+        }
+      };
       let uploading = false;
       $("#files").onchange = async (e) => {
         const files = [...e.target.files]; e.target.value = ""; uploading = true;
