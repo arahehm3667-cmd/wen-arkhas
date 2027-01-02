@@ -403,8 +403,8 @@ function auth() {
   return {
     html: `<div class="shell max-w-md py-8"><form data-form="auth" class="card space-y-4">
       <h1 class="text-xl font-extrabold">أهلاً بك في وين أرخص؟</h1><p class="text-sm text-muted">سجّل دخولك وتابع البيع والشراء بسهولة.</p>
-      <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required autocomplete="email" dir="ltr" class="field"></label>
-      <label class="block"><span class="lbl">كلمة المرور</span><input name="password" type="password" required minlength="8" autocomplete="current-password" dir="ltr" class="field"></label>
+      <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required autocomplete="email" placeholder="أدخل بريدك الإلكتروني" dir="ltr" class="field"></label>
+      <label class="block"><span class="lbl">كلمة المرور</span><input name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="أدخل كلمة المرور الخاصة بحسابك" dir="ltr" class="field"></label>
       <button class="btn-gold w-full">تسجيل الدخول</button>
       <button type="button" data-mode="register" class="btn-line w-full">ليس لديك حساب؟ إنشاء حساب جديد</button>
       <button type="button" data-mode="reset" class="w-full text-xs font-bold text-muted underline">نسيت كلمة المرور؟</button>
@@ -412,9 +412,9 @@ function auth() {
     after() {
       const form=$('[data-form="auth"]');
       const fields=()=>`<h1 class="text-xl font-extrabold">أهلاً بك في وين أرخص؟</h1><p class="text-sm text-muted">انضم إلينا وابدأ البيع والشراء بسهولة.</p>
-        <label class="block"><span class="lbl">الاسم الكامل</span><input name="full_name" required maxlength="100" class="field"></label>
-        <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required dir="ltr" class="field"></label>
-        <label class="block"><span class="lbl">كلمة المرور (8 أحرف على الأقل)</span><input name="password" type="password" required minlength="8" dir="ltr" class="field"></label>
+        <label class="block"><span class="lbl">الاسم الكامل</span><input name="full_name" required maxlength="100" placeholder="الاسم الكامل" class="field"></label>
+        <label class="block"><span class="lbl">البريد الإلكتروني</span><input name="email" type="email" required placeholder="example@gmail.com" dir="ltr" class="field"></label>
+        <label class="block"><span class="lbl">كلمة المرور (8 أحرف على الأقل)</span><input name="password" type="password" required minlength="8" placeholder="اختر كلمة مرور من 8 أحرف على الأقل" dir="ltr" class="field"></label>
         <button class="btn-gold w-full">إنشاء حساب جديد</button><button type="button" data-mode="login" class="btn-line w-full">لديك حساب؟ تسجيل الدخول</button>`;
       form.onclick=async e=>{
         const mode=e.target.closest("[data-mode]")?.dataset.mode; if(!mode)return;
