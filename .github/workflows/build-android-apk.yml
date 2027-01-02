@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   build:
@@ -42,16 +41,27 @@ jobs:
           from PIL import Image
           src=Image.open("60DE1AD6-537D-4909-AE55-3273957647CA.png").convert("RGBA")
           for folder,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
-              out=src.resize((size,size),Image.Resampling.LANCZOS)
-              out.save(f"android/app/src/main/res/mipmap-{folder}/ic_launcher.png")
+              src.resize((size,size),Image.Resampling.LANCZOS).save(f"android/app/src/main/res/mipmap-{folder}/ic_launcher.png")
           PY
+
+      - name: Configure upload key (optional)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-key.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload-key.jks" >> "$GITHUB_ENV"
 
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Build Play Store AAB (unsigned until upload-key signing is configured)
+      - name: Build Play Store AAB
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon :app:bundleRelease
 
       - name: Upload Android builds
