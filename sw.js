@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "wen-arkhas-shell-v6";
+const CACHE = "wen-arkhas-shell-v7";
 const ASSET_CACHE = "wen-arkhas-static-assets-v1";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./app.js", "./config.js", "./sw-register.js", "./.nojekyll", "./sitemap.xml", "./sitemap.txt", "./robots.txt", "./about/", "./privacy-policy/", "./contact/"];
 const STATIC_HOSTS = new Set([
