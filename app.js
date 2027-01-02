@@ -421,7 +421,7 @@ function auth() {
         if(mode==="reset"){
           const email=String(form.elements.email?.value||"").trim();
           if(!email)return toast("اكتب بريدك الإلكتروني أولاً");
-          if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return toast("اكتب بريداً إلكترونياً صحيحاً");
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return toast("اكتب بريداً إلكترونياً صحيحاً");
           const resetBtn=e.target.closest("[data-mode]"); resetBtn.disabled=true;
           try{
             const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
@@ -440,7 +440,7 @@ function auth() {
         const email=String(v.email||"").trim().toLowerCase();
         const password=String(v.password||"");
         const registering=form.dataset.mode==="register";
-        if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return toast("اكتب بريداً إلكترونياً صحيحاً");
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return toast("اكتب بريداً إلكترونياً صحيحاً");
         if(password.length<8)return toast("كلمة المرور يجب ألا تقل عن 8 أحرف");
         if(registering&&String(v.full_name||"").trim().length<2)return toast("اكتب اسمك الكامل");
         const btn=e.submitter||form.querySelector('button[type="submit"],button:not([type])');
