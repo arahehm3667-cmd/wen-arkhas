@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.activity.compose.rememberLauncherForActivityResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -198,11 +200,11 @@ private fun WenArkhasApp() {
                         }
                     }
                 }
-                tab == 2 -> PublishListingScreen(session, categoryOptions, governorateOptions, myListingsBusy, onPublish = { values ->
+                tab == 2 -> PublishListingScreen(session, categoryOptions, governorateOptions, myListingsBusy, onPublish = { values, imageUris ->
                     if (session != null && !myListingsBusy) scope.launch {
                         myListingsBusy = true; myListingsError = ""
                         try {
-                            withContext(Dispatchers.IO) { publishListing(session!!, values) }
+                            withContext(Dispatchers.IO) { publishListing(session!!, values, imageUris, context) }
                             myListings = withContext(Dispatchers.IO) { loadMyListings(session!!) }
                             refresh++
                             tab = 5
@@ -237,7 +239,7 @@ private fun PublishListingScreen(
     categories: List<SelectOption>,
     governorates: List<SelectOption>,
     busy: Boolean,
-    onPublish: (JSONObject) -> Unit
+    onPublish: (JSONObject, List<Uri>) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -251,6 +253,8 @@ private fun PublishListingScreen(
     var categoryExpanded by remember { mutableStateOf(false) }
     var governorateExpanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var selectedImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> selectedImages = (selectedImages + uris).distinct().take(8) }
     if (session == null) {
         EmptyState("سجّل الدخول لنشر إعلان", "استخدم حسابك نفسه الموجود على موقع وين أرخص؟")
         return
@@ -298,6 +302,8 @@ private fun PublishListingScreen(
                 OutlinedTextField(whatsapp, { whatsapp = it }, label = { Text("رقم واتساب (اختياري)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
             item {
+                OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("＋ اختيار الصور (" + selectedImages.size + "/8)") }
+                if (selectedImages.isNotEmpty()) Text(selectedImages.joinToString("، ") { it.lastPathSegment?.takeLast(22) ?: "صورة" }, fontSize = 11.sp, color = Color.Gray, maxLines = 2)
                 if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
                 Button(
                     onClick = {
@@ -320,7 +326,7 @@ private fun PublishListingScreen(
                                     .put("currency_code", currency)
                                     .put("contact_phone", phone.trim())
                                     .put("whatsapp", whatsapp.trim().ifBlank { phone.trim() })
-                                    .put("show_phone", true))
+                                    .put("show_phone", true), selectedImages)
                             }
                         }
                     },
@@ -345,11 +351,19 @@ private fun loadPublishOptions(): Pair<List<SelectOption>, List<SelectOption>> {
     return cats to govs
 }
 
-private fun publishListing(session: AuthSession, values: JSONObject) {
-    val body = JSONObject(values.toString())
-        .put("user_id", session.userId)
-        .put("images", JSONArray())
-        .put("status", "pending")
+private fun publishListing(session: AuthSession, values: JSONObject, imageUris: List<Uri>, context: Context) {
+    val imageUrls = JSONArray()
+    imageUris.take(8).forEach { uri ->
+        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"; else -> throw IllegalStateException("نوع الصورة غير مدعوم. استخدم JPG أو PNG أو WEBP.") }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("تعذّرت قراءة إحدى الصور.")
+        if (bytes.size > 5 * 1024 * 1024) throw IllegalStateException("حجم كل صورة يجب ألا يتجاوز 5 ميغابايت.")
+        val objectName = session.userId + "/" + java.util.UUID.randomUUID().toString() + "." + ext
+        val upload = Request.Builder().url("$API/storage/v1/object/listing-images/" + objectName).header("apikey", PUBLIC_KEY).header("Authorization", "Bearer " + session.accessToken).header("Content-Type", mime).header("x-upsert", "false").put(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(upload).execute().use { response -> if (!response.isSuccessful) throw IllegalStateException("فشل رفع الصورة (" + response.code + ").") }
+        imageUrls.put("$API/storage/v1/object/public/listing-images/" + objectName)
+    }
+    val body = JSONObject(values.toString()).put("user_id", session.userId).put("images", imageUrls).put("status", "pending")
     val builder = Request.Builder()
         .url("$API/rest/v1/listings")
         .header("apikey", PUBLIC_KEY)
