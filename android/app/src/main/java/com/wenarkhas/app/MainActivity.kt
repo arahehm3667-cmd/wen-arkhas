@@ -57,6 +57,7 @@ private data class Listing(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appContext = applicationContext
         window.statusBarColor = android.graphics.Color.rgb(7, 63, 53)
         window.navigationBarColor = android.graphics.Color.rgb(7, 63, 53)
         setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Emerald, secondary = Gold, background = Page)) { WenArkhasApp() } }
