@@ -441,7 +441,7 @@ async function publish(id) {
         <label><span class="lbl">واتساب (اختياري)</span><input name="whatsapp" type="tel" dir="ltr" maxlength="20" class="field"></label>
       </div>
       <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" name="show_phone" checked> إظهار رقم الهاتف</label>
-      <div><span class="lbl">صور الإعلان (JPG / PNG / WEBP، حتى ${MAX_MB} ميغابايت، 8 صور)</span><div id="thumbs" class="mb-2 flex flex-wrap gap-2"></div><input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple class="text-sm"></div>
+      <div><span class="lbl">صور الإعلان (JPG / PNG / WEBP، حتى ${MAX_MB} ميغابايت للصورة، 8 صور كحد أقصى)</span><p id="image-count" class="mb-2 text-xs text-muted" aria-live="polite"></p><div id="thumbs" class="mb-2 flex flex-wrap gap-2"></div><label for="files" class="btn-line inline-flex cursor-pointer">＋ اختيار الصور</label><input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only"></div>
       <button class="btn-gold">${l ? "حفظ التعديلات" : "نشر الإعلان"}</button>
     </form></div>`,
     after() {
@@ -462,7 +462,10 @@ async function publish(id) {
       el.category_id.onchange = el.governorate_id.onchange = deps;
       el.district_id.onchange = () => { const selected = el.subdistrict_id.value; el.subdistrict_id.innerHTML = options(r.subdistricts.filter((x) => x.district_id === el.district_id.value), "id", "name", "اختر الناحية"); el.subdistrict_id.value = selected; };
       if (l) { el.subcategory_id.value = l.subcategory_id || ""; el.district_id.value = l.district_id || ""; el.district_id.onchange(); el.subdistrict_id.value = l.subdistrict_id || ""; }
-      const thumbs = () => { $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line"><img src="${esc(safeImg(u))}" alt="" class="h-full w-full object-cover"><span class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join(""); };
+      const thumbs = () => {
+        $("#image-count").textContent = images.length + " من 8 صور مضافة";
+        $("#thumbs").innerHTML = images.map((u, i) => `<button type="button" data-i="${i}" aria-label="حذف الصورة رقم ${i+1}" title="حذف الصورة" class="relative h-20 w-20 overflow-hidden rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-gold"><img src="${esc(safeImg(u))}" alt="صورة الإعلان رقم ${i+1}" loading="lazy" class="h-full w-full object-cover"><span aria-hidden="true" class="absolute left-1 top-1 rounded-full bg-navy px-1.5 text-xs text-white">✕</span></button>`).join("");
+      };
       thumbs();
       $("#thumbs").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { images.splice(Number(b.dataset.i), 1); thumbs(); } };
       let uploading = false;
@@ -488,8 +491,8 @@ async function publish(id) {
         if (uploading) return toast("انتظر انتهاء رفع الصور");
         const v = Object.fromEntries(new FormData(form));
         const onReq = v.price_type === "on_request";
-        if (v.title.trim().length < 3 || !v.category_id || !v.governorate_id) return toast("العنوان يجب أن يكون 3 أحرف على الأقل، مع اختيار القسم والمحافظة");
-        if (!onReq && (v.price === "" || Number(v.price) < 0)) return toast("أدخل سعراً صحيحاً");
+        if (v.title.trim().length < 3 || !v.category_id || !v.governorate_id || !v.district_id) return toast("أدخل عنواناً من 3 أحرف على الأقل، واختر القسم والمحافظة والمنطقة");
+        if (!onReq && (v.price === "" || !Number.isFinite(Number(v.price)) || Number(v.price) < 0)) return toast("أدخل سعراً صحيحاً");
         if (!/^\+?[\d\s-]{7,20}$/.test(v.contact_phone.trim())) return toast("رقم التواصل غير صحيح");
         const p = onReq ? null : Number(v.price);
         const payload = {
