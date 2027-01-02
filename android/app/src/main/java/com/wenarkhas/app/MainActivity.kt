@@ -199,6 +199,26 @@ private fun WenArkhasApp() {
 
 
 @Composable
+private fun FavoritesScreen(items: List<Listing>, signedIn: Boolean, onOpen: (Listing) -> Unit, onRemove: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp)) {
+        Text("إعلاناتك المفضّلة", color = Emerald, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        if (!signedIn) {
+            EmptyState("سجّل الدخول أولاً", "المفضّلة محفوظة في حسابك لتظهر على الموقع والتطبيق معاً.")
+        } else if (items.isEmpty()) {
+            EmptyState("قائمتك فارغة حالياً", "اضغط على القلب في الإعلان لإضافته إلى المفضّلة.")
+        } else {
+            LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(items, key = { it.id }) { listing ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { ListingCard(listing, isFavorite = true, onFavorite = { onRemove(listing.id) }) { onOpen(listing) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AccountScreen(session: AuthSession?, onSession: (AuthSession) -> Unit, onSignOut: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
