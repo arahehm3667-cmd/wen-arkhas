@@ -359,8 +359,8 @@ async function detail(id) {
   return {
     html: `<div class="shell py-6"><a href="#/listings" class="text-xs font-bold text-muted">→ العودة إلى الإعلانات</a>
     <div class="mt-3 grid gap-6 lg:grid-cols-[1fr_360px]"><div>
-      <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface">${imgs[0] ? `<img id="main-img" src="${esc(imgs[0])}" alt="${esc(l.title)}" class="h-full w-full object-contain">` : `<div class="flex h-full items-center justify-center text-muted">لا توجد صورة</div>`}</div>
-      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button type="button" data-act="img" data-src="${esc(u)}" aria-label="عرض صورة أخرى للإعلان" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-gold"><img src="${esc(u)}" alt="" loading="lazy" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
+      <div class="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface">${imgs[0] ? `<img id="main-img" src="${esc(imgs[0])}" alt="${esc(l.title)} - الصورة 1" fetchpriority="high" class="h-full w-full object-contain">${imgs.length>1?`<span id="gallery-count" class="absolute bottom-3 left-3 rounded-full bg-navy/85 px-3 py-1 text-xs font-bold text-white" aria-live="polite">1 / ${imgs.length}</span>`:""}` : `<div class="flex h-full items-center justify-center text-muted">لا توجد صورة</div>`}</div>
+      ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="صور الإعلان">${imgs.map((u,i) => `<button type="button" data-act="img" data-src="${esc(u)}" data-index="${i}" aria-label="عرض الصورة ${i+1} من ${imgs.length}" aria-pressed="${i===0}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border-2 ${i===0?"border-gold":"border-line"} focus:outline-none focus:ring-2 focus:ring-gold"><img src="${esc(u)}" alt="" loading="lazy" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
       <div class="mt-5 flex flex-wrap items-center gap-2"><span class="rounded-full bg-gold/10 px-3 py-1 text-xs font-extrabold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · ") || "إعلان")}</span><span class="rounded-full bg-surface px-3 py-1 text-xs font-bold text-muted">${l.status==="sold"?"تم البيع":l.status==="active"?"متاح":esc(l.status||"حالة الإعلان")}</span></div>
       <h1 class="mt-3 text-2xl font-extrabold leading-snug">${esc(l.title)}</h1>
       <div class="mt-3 rounded-2xl border border-gold/30 bg-gold/5 p-4"><p class="text-xs font-bold text-muted">السعر المعروض</p><p class="mt-1 text-3xl font-extrabold text-gold-dark">${esc(price(l))}</p>${l.price_type==="negotiable"?'<p class="mt-1 text-xs font-bold text-muted">السعر قابل للتفاوض مع البائع</p>':l.price_type==="on_request"?'<p class="mt-1 text-xs font-bold text-muted">يرجى التواصل مع البائع لمعرفة السعر</p>':""}</div>
@@ -746,7 +746,20 @@ document.addEventListener("click", async (e) => {
     else if (act === "install") await installApp();
     else if (act === "logout") { await db.auth.signOut(); user = null; location.hash === "#/" ? render() : (location.hash = "#/"); }
     else if (act === "reload") render();
-    else if (act === "img") $("#main-img").src = b.dataset.src;
+    else if (act === "img") {
+      const main = $("#main-img");
+      if (main) {
+        main.src = b.dataset.src;
+        main.alt = main.alt.replace(/ - الصورة \\d+$/, "") + " - الصورة " + (Number(b.dataset.index) + 1);
+        $("#gallery-count").textContent = (Number(b.dataset.index) + 1) + " / " + document.querySelectorAll('[data-act="img"]').length;
+        document.querySelectorAll('[data-act="img"]').forEach((thumb) => {
+          const active = thumb === b;
+          thumb.classList.toggle("border-gold", active);
+          thumb.classList.toggle("border-line", !active);
+          thumb.setAttribute("aria-pressed", String(active));
+        });
+      }
+    }
     else if (act === "share") {
       if (navigator.share) await navigator.share({ title: document.title, url: location.href }).catch(() => {});
       else { await navigator.clipboard.writeText(location.href); toast("تم نسخ الرابط"); }
