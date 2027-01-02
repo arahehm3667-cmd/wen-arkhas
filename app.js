@@ -291,7 +291,7 @@ async function listings(params) {
   return {
     html: `<div class="shell py-6"><div class="grid gap-6 lg:grid-cols-[260px_1fr]">
     <form data-form="filter" class="card h-fit space-y-3">
-      <input name="q" class="field" placeholder="ابحث..." aria-label="بحث">
+      <div><label for="listing-search" class="lbl">ابحث عن إعلان</label><input id="listing-search" name="q" value="${esc(f.q || "")}" maxlength="80" class="field" placeholder="مثلاً: سيارة، منزل، موبايل..." aria-label="ابحث عن إعلان"></div>
       <select name="category" class="field" aria-label="القسم">${options(r.cats, "slug", "name", "جميع الأقسام")}</select>
       <select name="gov" class="field" aria-label="المحافظة">${options(r.govs, "slug", "name", "جميع المحافظات")}</select>
       <select name="district" class="field" aria-label="المنطقة">${options(r.districts.filter((d) => !govId || d.governorate_id === govId), "slug", "name", "جميع المناطق")}</select>
@@ -301,7 +301,7 @@ async function listings(params) {
       <select name="sort" class="field" aria-label="الترتيب"><option value="">الأحدث أولاً</option><option value="price_asc">السعر: من الأقل</option><option value="price_desc">السعر: من الأعلى</option></select>
       <button class="btn-navy w-full">تطبيق</button><a href="#/listings" class="btn-line w-full">مسح الفلاتر</a>
     </form>
-    <div>${items.length ? `<p class="mb-3 text-sm text-muted">${items.length} إعلان</p>${grid(items, r)}` : empty("لا توجد إعلانات مطابقة")}</div></div></div>`,
+    <div>${f.q ? `<div class="mb-3 flex flex-wrap items-center justify-between gap-2"><p class="text-sm text-muted">نتائج البحث عن «<strong>${esc(f.q)}</strong>» — ${items.length} إعلان</p><a href="#/listings" class="text-sm font-bold text-gold underline">مسح البحث</a></div>` : `<p class="mb-3 text-sm text-muted">${items.length} إعلان متاح</p>`}${items.length ? grid(items, r) : empty(f.q ? "لم نعثر على إعلانات تطابق بحثك" : "لا توجد إعلانات مطابقة", f.q ? `<a href="#/listings" class="btn-line mt-4">عرض جميع الإعلانات</a>` : "")}</div></div></div>`,
     after() { const form = $('[data-form="filter"]'); for (const [k, v] of params) if (form.elements[k]) form.elements[k].value = v; const gov=form.elements.gov, district=form.elements.district, sub=form.elements.subdistrict; gov.onchange=()=>{district.innerHTML=options(r.districts.filter(d=>!gov.value||d.governorate_id===gov.value||d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق"); district.value=""; sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; district.onchange=()=>{sub.innerHTML=options(r.subdistricts.filter(n=>!district.value||n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");}; if(gov.value){district.innerHTML=options(r.districts.filter(d=>d.governorate_id===bySlug(r.govs,gov.value)), "slug","name","جميع المناطق");district.value=params.get("district")||"";} if(district.value){sub.innerHTML=options(r.subdistricts.filter(n=>n.district_id===bySlug(r.districts,district.value)), "slug","name","جميع النواحي");sub.value=params.get("subdistrict")||"";} },
   };
 }
