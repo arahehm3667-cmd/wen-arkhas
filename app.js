@@ -260,7 +260,7 @@ async function detail(id) {
       ${imgs.length > 1 ? `<div class="mt-3 flex gap-2 overflow-x-auto">${imgs.map((u) => `<button data-act="img" data-src="${esc(u)}" class="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-line"><img src="${esc(u)}" alt="" class="h-full w-full object-cover"></button>`).join("")}</div>` : ""}
       <p class="mt-5 text-xs font-bold text-gold-dark">${esc([name(r.cats, l.category_id), name(r.subs, l.subcategory_id)].filter(Boolean).join(" · "))}</p>
       <h1 class="text-2xl font-extrabold">${esc(l.title)}</h1><p class="mt-1 text-2xl font-extrabold">${esc(price(l))}</p>
-      <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.cities, l.city_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
+      <p class="mt-2 text-xs text-muted">📍 ${esc([name(r.govs, l.governorate_id), name(r.districts, l.district_id) || name(r.cities, l.city_id), name(r.subdistricts, l.subdistrict_id)].filter(Boolean).join(" · "))} — آخر تحديث للسعر: ${esc(date(l.price_updated_at || l.created_date))}</p>
       ${l.description ? `<div class="card mt-4"><p class="mb-2 font-extrabold">تفاصيل الإعلان</p><p class="whitespace-pre-line text-sm">${esc(l.description)}</p></div>` : ""}
     </div>
     <aside class="card h-fit space-y-2"><p class="text-xs text-muted">البائع</p><p class="font-extrabold">${esc(l.seller_name || "بائع")}</p>
