@@ -276,8 +276,7 @@ async function listings(params) {
   if (f.gov) q.governorate_id = bySlug(r.govs, f.gov);
   if (f.district) q.district_id = bySlug(r.districts, f.district);
   if (f.subdistrict) q.subdistrict_id = bySlug(r.subdistricts, f.subdistrict);
-  if (f.q) q.title = { $regex: f.q.slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") };
-  // Filter and sort within the selected currency, without requiring an exchange rate.
+  // Search both title and description, then merge duplicate matches.
   const selectedCurrency = f.cur === "USD" ? "USD" : "SYP";
   q.currency_code = selectedCurrency;
   if (f.min || f.max) {
@@ -286,7 +285,32 @@ async function listings(params) {
     if (f.max) q.price.$lte = Number(f.max);
   }
   const sort = f.sort === "price_asc" ? "price" : f.sort === "price_desc" ? "-price" : "-created_date";
-  const items = await list("Listing", { q, sort, limit: 48 });
+  let items;
+  if (f.q && f.q.trim()) {
+    const term = f.q.trim().slice(0, 80).replace(/[\\\\%_]/g, " ").replace(/\\s+/g, " ");
+    const pattern = "%" + term + "%";
+    const build = (column) => {
+      let query = db.from("listings").select("*");
+      for (const [key, value] of Object.entries(q)) {
+        if (value && typeof value === "object" && "$gte" in value) query = query.gte(key, value.$gte);
+        else if (value && typeof value === "object" && "$lte" in value) query = query.lte(key, value.$lte);
+        else query = query.eq(key, value);
+      }
+      return query.ilike(column, pattern).order(sort.replace(/^-/, ""), { ascending: !sort.startsWith("-") }).limit(48);
+    };
+    const [byTitle, byDescription] = await Promise.all([build("title"), build("description")]);
+    if (byTitle.error) throw byTitle.error;
+    if (byDescription.error) throw byDescription.error;
+    const unique = new Map();
+    for (const row of [...(byTitle.data || []), ...(byDescription.data || [])]) unique.set(row.id, normalizeRow("Listing", row));
+    items = [...unique.values()].sort((a, b) => {
+      const av = sort.includes("price") ? Number(a.price || 0) : new Date(a.created_at || 0).getTime();
+      const bv = sort.includes("price") ? Number(b.price || 0) : new Date(b.created_at || 0).getTime();
+      return sort.startsWith("-") ? bv - av : av - bv;
+    }).slice(0, 48);
+  } else {
+    items = await list("Listing", { q, sort, limit: 48 });
+  }
   const govId = f.gov && bySlug(r.govs, f.gov);
   return {
     html: `<div class="shell py-6"><div class="grid gap-6 lg:grid-cols-[260px_1fr]">
