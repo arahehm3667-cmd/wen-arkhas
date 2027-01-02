@@ -86,8 +86,8 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 async function currentUser() {
   const { data: { user: u }, error } = await db.auth.getUser();
   if (error || !u) return null;
-  const { data: p } = await db.from("profiles").select("id,full_name,avatar_url,is_admin").eq("id",u.id).maybeSingle();
-  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, avatar_url:p?.avatar_url || "", is_admin:p?.is_admin === true };
+  const { data: p } = await db.from("profiles").select("id,full_name,phone,whatsapp,avatar_url,is_admin").eq("id",u.id).maybeSingle();
+  return { id:u.id, email:u.email, full_name:p?.full_name || u.email, avatar_url:p?.avatar_url || "", phone:p?.phone || "", whatsapp:p?.whatsapp || "", is_admin:p?.is_admin === true };
 }
 async function api(path, { method = "GET", body, form } = {}) {
   const [route, queryString=""] = path.split("?");
@@ -183,7 +183,7 @@ function refs() {
 const LOGO = (s = "text-2xl") => `<span class="${s} font-extrabold leading-none"><span class="text-navy">وين</span> <span class="text-gold">أرخص؟</span></span>`;
 
 function chrome(route) {
-  const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"], ...(user?.is_admin ? [["#/admin", "لوحة الإدارة"]] : [])];
+  const links = [["#/", "الرئيسية"], ["#/listings", "الإعلانات"], ["#/publish", "نشر إعلان"], ["#/my", "إعلاناتي"], ["#/favorites", "المفضلة"], ["#/account", "حسابي"], ...(user?.is_admin ? [["#/admin", "لوحة الإدارة"]] : [])];
   const account = user
     ? `<span class="text-sm font-bold">${esc(user.full_name || user.email)}</span> <button data-act="logout" class="btn-gold !px-4 !py-1.5">خروج</button>`
     : `<a href="#/login" class="btn-gold !px-4 !py-1.5">دخول / تسجيل</a>`;
@@ -373,6 +373,13 @@ async function adminDashboard() {
     </section>
     <h2 class="mb-3 text-lg font-extrabold">إدارة الإعلانات</h2>
     ${all.length ? all.map(x=>`<article class="card mb-3 flex flex-wrap items-center justify-between gap-3"><div class="min-w-0"><p class="text-xs font-bold text-gold-dark">${esc(status[x.status]||x.status||"غير محدد")}</p><p class="truncate font-bold">${esc(x.title)}</p><p class="text-xs text-muted">${esc(price(x))} · ${esc(date(x.created_at||x.created_date))}</p></div><div class="flex flex-wrap gap-2"><a class="btn-line" href="#/listing/${encodeURIComponent(x.id)}">عرض</a>${x.status!=="active"?`<button class="btn-gold" data-act="admin-approve" data-id="${esc(x.id)}">نشر</button>`:""}${x.status!=="rejected"?`<button class="btn-line !text-red-700" data-act="admin-reject" data-id="${esc(x.id)}">رفض</button>`:""}</div></article>`).join(""):empty("لا توجد إعلانات")}</div>` };
+}
+
+async function accountPage() {
+  if (!user) throw new Error("سجّل الدخول أولاً");
+  const {data:p,error}=await db.from("profiles").select("full_name,phone,whatsapp,avatar_url").eq("id",user.id).single();
+  if(error)throw error;
+  return {html:`<div class="shell max-w-2xl py-7"><h1 class="mb-5 text-2xl font-extrabold">حسابي</h1><section class="card"><div class="mb-5 flex items-center gap-3"><div class="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-surface text-xl font-extrabold text-navy">${p.avatar_url?`<img src="${safeImg(p.avatar_url)}" alt="" class="h-full w-full object-cover">`:esc((p.full_name||"م").slice(0,1))}</div><div><p class="font-extrabold">${esc(p.full_name)}</p><p class="text-sm text-muted" dir="ltr">${esc(user.email)}</p></div></div><form data-form="account" class="space-y-4"><label class="block"><span class="lbl">الاسم الكامل</span><input class="field" name="full_name" required minlength="2" maxlength="100" value="${esc(p.full_name)}"></label><label class="block"><span class="lbl">رقم الهاتف</span><input class="field" name="phone" type="tel" maxlength="30" dir="ltr" value="${esc(p.phone||"")}" placeholder="+963..."></label><label class="block"><span class="lbl">رقم واتساب</span><input class="field" name="whatsapp" type="tel" maxlength="30" dir="ltr" value="${esc(p.whatsapp||"")}" placeholder="+963..."></label><button class="btn-gold w-full">حفظ بيانات الحساب</button></form></section><a href="#/my" class="btn-line mt-4 inline-flex">إدارة إعلاناتي</a></div>`};
 }
 
 async function favorites() {
@@ -606,7 +613,7 @@ async function render() {
       </div>
     </section>` : `<p class="p-10 text-center">جارٍ التحميل...</p>`;
   try {
-    const protectedPage = ["publish", "edit", "my", "favorites", "admin"].includes(page);
+    const protectedPage = ["publish", "edit", "my", "favorites", "admin", "account"].includes(page);
     const view = protectedPage && !user ? auth()
       : page === "listings" ? await listings(params)
       : page === "listing" ? await detail(id)
@@ -615,6 +622,7 @@ async function render() {
       : page === "my" ? await mine()
       : page === "favorites" ? await favorites()
       : page === "admin" ? await adminDashboard()
+      : page === "account" ? await accountPage()
       : page === "login" ? auth()
       : await home();
     if (mySeq !== seq) return;
@@ -626,12 +634,23 @@ async function render() {
 
 document.addEventListener("submit", (e) => {
   const kind = e.target.dataset.form;
-  if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate") return;
+  if (kind !== "search" && kind !== "filter" && kind !== "admin-category" && kind !== "admin-rate" && kind !== "account") return;
   e.preventDefault();
   if (kind === "search" || kind === "filter") {
     const p = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v));
     const next = "#/listings" + (p.size ? "?" + p : "");
     location.hash === next ? render() : (location.hash = next);
+    return;
+  }
+  if (kind === "account") {
+    if (!user) return toast("سجّل الدخول أولاً");
+    const v=Object.fromEntries(new FormData(e.target));
+    const full_name=String(v.full_name||"").trim();
+    if(full_name.length<2)return toast("الاسم يجب ألا يقل عن حرفين");
+    const phone=String(v.phone||"").trim(); const whatsapp=String(v.whatsapp||"").trim();
+    const btn=e.submitter; if(btn)btn.disabled=true;
+    try { const {error}=await db.from("profiles").update({full_name,phone:phone||null,whatsapp:whatsapp||null}).eq("id",user.id); if(error)throw error; user=await currentUser(); toast("تم تحديث بيانات حسابك"); await render(); }
+    catch(err){toast(err.message||"تعذّر حفظ الحساب");} finally{if(btn)btn.disabled=false;}
     return;
   }
   if (!user?.is_admin) return toast("غير مصرح لك");
