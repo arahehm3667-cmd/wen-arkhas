@@ -287,7 +287,7 @@ async function listings(params) {
   const sort = f.sort === "price_asc" ? "price" : f.sort === "price_desc" ? "-price" : "-created_date";
   let items;
   if (f.q && f.q.trim()) {
-    const term = f.q.trim().slice(0, 80).replace(/[\\\\%_]/g, " ").replace(/\\s+/g, " ");
+    const term = f.q.trim().slice(0, 80).replace(/[\\%_]/g, " ").replace(/\s+/g, " ");
     const pattern = "%" + term + "%";
     const build = (column) => {
       let query = db.from("listings").select("*");
